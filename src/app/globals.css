@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/* =============================================================================
+ * FTSI OS Design System Tokens (Blueprint Chapter 11)
+ * Institutional SaaS aesthetic: calm, crisp, high-contrast WCAG 2.2 AA.
+ * ============================================================================= */
+
+@theme inline {
+  --color-primary: #1f4e8c;
+  --color-primary-hover: #183d6e;
+  --color-primary-soft: #eef3fa;
+  --color-primary-foreground: #ffffff;
+
+  --color-ink: #17212b;
+  --color-ink-muted: #52606d;
+  --color-ink-subtle: #6e7c89;
+
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f5f7fa;
+  --color-surface-muted: #ebeef3;
+
+  --color-border: #dce2ea;
+  --color-border-strong: #c5ced9;
+
+  --color-success: #1b7f4b;
+  --color-success-soft: #eaf5ef;
+  --color-attention: #9a5b00;
+  --color-attention-soft: #fdf4e7;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdeceb;
+
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background-color: #f5f7fa;
+  color: #17212b;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Clear accessible focus ring for keyboard navigation (WCAG 2.2 AA) */
+:focus-visible {
+  outline: 2px solid #1f4e8c;
+  outline-offset: 2px;
+}
+
+/* Section 10.4: Print-ready styles */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

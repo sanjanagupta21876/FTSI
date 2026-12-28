@@ -1,0 +1,65 @@
+/**
+ * Six FTSI Pillars and programme lifecycle metadata (Blueprint Chapters 5, 7, 15).
+ */
+export type PillarMeta = {
+  number: number;
+  name: string;
+  shortName: string;
+};
+
+export const PILLARS: readonly PillarMeta[] = [
+  { number: 1, name: "AI-Enabled School", shortName: "AI" },
+  { number: 2, name: "Cyber-Safe School", shortName: "Cyber" },
+  { number: 3, name: "Innovation and SIC Excellence", shortName: "Innovation" },
+  { number: 4, name: "Startup, IPR and Incubation", shortName: "Startup & IPR" },
+  { number: 5, name: "Industry and Institution Connect", shortName: "Industry" },
+  { number: 6, name: "Capacity Building and Recognition", shortName: "Capacity" },
+] as const;
+
+export const LIFECYCLE_STAGES = [
+  "Registration",
+  "Onboarding",
+  "Readiness Audit",
+  "Annual Plan",
+  "Activities",
+  "Evidence",
+  "Mentor Reviews",
+  "Quarterly Scorecard",
+] as const;
+
+export type SchoolStatus = "prospect" | "onboarding" | "active" | "paused" | "closed";
+export type AuditStatus = "draft" | "verified" | "principal_signed" | "locked";
+export type PlanStatus = "draft" | "submitted" | "approved" | "superseded";
+export type ActivityStatus =
+  | "draft"
+  | "submitted"
+  | "approved"
+  | "report_due"
+  | "report_submitted"
+  | "accepted"
+  | "cancelled";
+export type ReportStatus = "draft" | "submitted" | "accepted" | "returned";
+export type EvidenceStatus = "added" | "accepted" | "returned";
+export type ScorecardStatus = "draft" | "ready" | "signed" | "released";
+
+export type AuditLevelStage = "Foundation" | "Growing" | "Strong";
+
+/** BR-04: Pillar total is sum of six levels (6 to 24). */
+export function getAuditStage(totalScore: number): AuditLevelStage {
+  if (totalScore >= 18) return "Strong";
+  if (totalScore >= 12) return "Growing";
+  return "Foundation";
+}
+
+/** Section 7.7: Suggested pillar level from 3 question answers (Yes=2, Partly=1, No=0). */
+export function getSuggestedPillarLevel(answers: Array<"yes" | "partly" | "no">): 1 | 2 | 3 | 4 {
+  const score = answers.reduce((sum, a) => {
+    if (a === "yes") return sum + 2;
+    if (a === "partly") return sum + 1;
+    return sum;
+  }, 0);
+  if (score >= 6) return 4;
+  if (score >= 4) return 3;
+  if (score >= 2) return 2;
+  return 1;
+}
