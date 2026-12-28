@@ -3,8 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { MESSAGES } from "@/lib/messages";
 import { isDemoMode } from "@/lib/env";
-import { DemoProvider } from "@/lib/demo/store";
-import { DemoBanner } from "@/components/demo/demo-banner";
+import { DemoBanner } from "@/components/demo/banner";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -37,12 +36,10 @@ export default function RootLayout({
   const demoEnabled = isDemoMode();
 
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={inter.variable} style={demoEnabled ? ({ "--banner-height": "3rem" } as React.CSSProperties) : undefined}>
       <body className="min-h-screen bg-surface-subtle text-ink font-sans antialiased">
-        <DemoProvider enabled={demoEnabled}>
-          {demoEnabled && <DemoBanner />}
-          {children}
-        </DemoProvider>
+        {demoEnabled && <DemoBanner />}
+        {children}
       </body>
     </html>
   );

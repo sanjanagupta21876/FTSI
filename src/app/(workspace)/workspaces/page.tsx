@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Building2, ShieldCheck, UserCheck } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { ConfigBanner } from "@/components/shared/banners";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/states";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import { requireSession } from "@/lib/auth/guards";
 import { ROLE_META, isInternalRole } from "@/lib/constants/roles";
 import { MESSAGES } from "@/lib/messages";
 import { signOutAction } from "@/features/auth/actions";
 
 export default async function WorkspacesPage() {
+  if (isDemoMode()) redirect("/sign-in");
   const configured = isSupabaseConfigured();
   const session = configured ? await requireSession() : null;
 

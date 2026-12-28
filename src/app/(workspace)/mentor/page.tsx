@@ -1,4 +1,4 @@
-import { MentorHomeDemo } from "@/components/demo/mentor-views";
+import { MentorHome } from "@/components/demo/mentor";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import Link from "next/link";
 import { Building2, ClipboardCheck, FileCheck2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { createServerSupabaseClient } from "@/lib/database/server";
 import { getSessionContext } from "@/lib/auth/session";
 
 export default async function MentorHomePage() {
-  if (isDemoMode()) return <MentorHomeDemo />;
+  if (isDemoMode()) return <MentorHome />;
 
   const configured = isSupabaseConfigured();
   const session = configured ? await getSessionContext() : null;

@@ -1,10 +1,10 @@
-import { MentorSchoolSummaryDemo } from "@/components/demo/mentor-views";
+import { MentorSchool } from "@/components/demo/mentor";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default async function MentorSchoolSummaryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (isDemoMode()) return <MentorSchoolSummaryDemo schoolId={id} />;
+  if (isDemoMode()) return <MentorSchool schoolId={id} />;
   return (
     <PhaseModulePage
       title="Mentor school summary"

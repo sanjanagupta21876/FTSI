@@ -1,4 +1,4 @@
-import { AdminHomeDemo } from "@/components/demo/admin-views";
+import { AdminHome } from "@/components/demo/dashboards";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/database/server";
 import { getSessionContext } from "@/lib/auth/session";
@@ -12,7 +12,7 @@ import { StatusLabel } from "@/components/shared/status-label";
 
 export default async function AdminHomePage() {
   if (isDemoMode()) {
-    return <AdminHomeDemo />;
+    return <AdminHome />;
   }
 
   const configured = isSupabaseConfigured();

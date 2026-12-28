@@ -1,9 +1,9 @@
-import { AdminMentorsDemo } from "@/components/demo/admin-views";
+import { AdminMentors } from "@/components/demo/admin-schools";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default function AdminMentorsPage() {
-  if (isDemoMode()) return <AdminMentorsDemo />;
+  if (isDemoMode()) return <AdminMentors />;
   return (
     <PhaseModulePage
       title="Mentor allocation"

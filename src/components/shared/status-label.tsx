@@ -11,9 +11,9 @@ const STATUS_MAP: Record<
   closed: { label: "Closed", variant: "neutral" },
 
   draft: { label: "Draft", variant: "neutral" },
-  verified: { label: "Verified", variant: "primary" },
+  verified: { label: "Mentor signed", variant: "primary" },
   principal_signed: { label: "Principal signed", variant: "primary" },
-  locked: { label: "Locked baseline", variant: "success" },
+  locked: { label: "Locked", variant: "success" },
 
   submitted: { label: "Submitted", variant: "primary" },
   approved: { label: "Approved", variant: "success" },
@@ -22,9 +22,10 @@ const STATUS_MAP: Record<
   report_submitted: { label: "Report submitted", variant: "primary" },
   accepted: { label: "Accepted", variant: "success" },
   returned: { label: "Returned", variant: "danger" },
-  cancelled: { label: "Cancelled", variant: "danger" },
+  cancelled: { label: "Cancelled", variant: "neutral" },
 
-  added: { label: "Added", variant: "primary" },
+  added: { label: "In review", variant: "primary" },
+  missing: { label: "Missing", variant: "neutral" },
   pending: { label: "Pending", variant: "attention" },
   completed: { label: "Completed", variant: "success" },
   waived: { label: "Waived", variant: "neutral" },
@@ -38,7 +39,7 @@ const STATUS_MAP: Record<
   missed: { label: "Missed", variant: "danger" },
   replaced: { label: "Replaced", variant: "neutral" },
 
-  ready: { label: "Ready to sign", variant: "primary" },
+  ready: { label: "Awaiting signatures", variant: "primary" },
   signed: { label: "Signed", variant: "primary" },
   released: { label: "Released", variant: "success" },
 

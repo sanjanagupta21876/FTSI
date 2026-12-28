@@ -1,7 +1,10 @@
+import { SchoolActions } from "@/components/demo/school-actions";
+import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 
 export default async function SchoolActionsPage({ params }: { params: Promise<{ schoolId: string }> }) {
   const { schoolId } = await params;
+  if (isDemoMode()) return <SchoolActions schoolId={schoolId} />;
   return (
     <PhaseModulePage
       title="Actions and recovery plans"

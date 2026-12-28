@@ -1,10 +1,10 @@
-import { AdminSchoolSetupDemo } from "@/components/demo/admin-views";
+import { AdminSchoolDetail } from "@/components/demo/admin-schools";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default async function SchoolSetupPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (isDemoMode()) return <AdminSchoolSetupDemo schoolId={id} />;
+  if (isDemoMode()) return <AdminSchoolDetail schoolId={id} />;
   return (
     <PhaseModulePage
       title="School setup & onboarding"

@@ -1,7 +1,10 @@
+import { SchoolAudit } from "@/components/demo/school";
+import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 
 export default async function SchoolAuditPage({ params }: { params: Promise<{ schoolId: string }> }) {
   const { schoolId } = await params;
+  if (isDemoMode()) return <SchoolAudit schoolId={schoolId} />;
   return (
     <PhaseModulePage
       title="Readiness audit"

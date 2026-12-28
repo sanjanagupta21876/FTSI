@@ -1,9 +1,9 @@
-import { AdminUsersDemo } from "@/components/demo/admin-views";
+import { AdminUsers } from "@/components/demo/admin-people";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default function AdminUsersPage() {
-  if (isDemoMode()) return <AdminUsersDemo />;
+  if (isDemoMode()) return <AdminUsers />;
   return (
     <PhaseModulePage
       title="Users and invitations"

@@ -1,3 +1,5 @@
+import { DemoShell } from "@/components/demo/shell";
+import { DemoProfile } from "@/components/demo/account";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -5,10 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/shared/page-header";
 import { ConfigBanner } from "@/components/shared/banners";
 import { ProfileForm } from "@/features/auth/components/profile-form";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import { requireSession } from "@/lib/auth/guards";
 
 export default async function ProfilePage() {
+  if (isDemoMode()) return <DemoShell><DemoProfile /></DemoShell>;
   const configured = isSupabaseConfigured();
   const session = configured ? await requireSession() : null;
 

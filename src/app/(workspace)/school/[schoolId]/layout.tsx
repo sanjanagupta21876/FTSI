@@ -1,7 +1,7 @@
 import { AppShell } from "@/components/shared/app-shell";
 import { ConfigBanner } from "@/components/shared/banners";
 import { NoPermissionState } from "@/components/shared/states";
-import { DemoAppShell } from "@/components/demo/demo-app-shell";
+import { DemoShell } from "@/components/demo/shell";
 import { requireSchoolAccess } from "@/lib/auth/guards";
 import { createServerSupabaseClient } from "@/lib/database/server";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
@@ -19,9 +19,9 @@ export default async function SchoolLayout({
 
   if (isDemoMode()) {
     return (
-      <DemoAppShell scope="school" schoolId={schoolId}>
+      <DemoShell>
         {children}
-      </DemoAppShell>
+      </DemoShell>
     );
   }
 

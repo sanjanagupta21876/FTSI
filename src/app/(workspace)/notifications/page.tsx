@@ -1,3 +1,5 @@
+import { DemoShell } from "@/components/demo/shell";
+import { DemoNotifications } from "@/components/demo/account";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,13 +8,14 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/states";
 import { ConfigBanner } from "@/components/shared/banners";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import { requireSession } from "@/lib/auth/guards";
 import { createServerSupabaseClient } from "@/lib/database/server";
 import { formatDisplayDateTime } from "@/lib/dates";
 import { markNotificationReadAction } from "@/features/notifications/actions";
 
 export default async function NotificationsPage() {
+  if (isDemoMode()) return <DemoShell><DemoNotifications /></DemoShell>;
   const configured = isSupabaseConfigured();
   const session = configured ? await requireSession() : null;
   let items: Array<{

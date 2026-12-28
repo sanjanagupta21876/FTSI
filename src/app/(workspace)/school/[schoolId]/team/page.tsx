@@ -1,7 +1,10 @@
+import { SchoolTeam } from "@/components/demo/school-team";
+import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 
 export default async function SchoolTeamPage({ params }: { params: Promise<{ schoolId: string }> }) {
   const { schoolId } = await params;
+  if (isDemoMode()) return <SchoolTeam schoolId={schoolId} />;
   return (
     <PhaseModulePage
       title="Team and classes"
