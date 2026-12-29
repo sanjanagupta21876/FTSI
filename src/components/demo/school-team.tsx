@@ -11,6 +11,7 @@ import { ROLE_META } from "@/lib/constants/roles";
 import { activeMentorId } from "@/lib/demo/selectors";
 import type { DemoSchool } from "@/lib/demo/types";
 import { ActionForm, Field, Section, announce } from "./kit";
+import { AddClubButton, PillarLeadButton } from "./school-forms";
 import { useDemoSession } from "./shell";
 
 export function ClassSections({ school, canEdit }: { school: DemoSchool; canEdit: boolean }) {
@@ -49,6 +50,7 @@ export function SchoolTeam({ schoolId }: { schoolId: string }) {
   const { state, session } = useDemoSession();
   const school = state.schools.find((s) => s.id === schoolId);
   if (!school) return null;
+  const manage = school.status === "active" && can(session.role, "team.manage");
   const name = (id?: string) => state.users.find((u) => u.id === id)?.fullName ?? "Not assigned";
   return (
     <div className="space-y-6">
@@ -60,12 +62,17 @@ export function SchoolTeam({ schoolId }: { schoolId: string }) {
           </Table>
         </Section>
         <Section title="Pillar leads" flush>
-          <Table caption="Pillar leads" head={["Pillar", "Lead"]}>
-            {PILLARS.map((p) => <tr key={p.number}><Td className="font-medium text-ink">{p.name}</Td><Td>{name(school.pillarLeads.find((l) => l.pillarNumber === p.number)?.userId)}</Td></tr>)}
+          <Table caption="Pillar leads" head={["Pillar", "Lead", ...(manage ? [{ label: "Action", right: true }] : [])]}>
+            {PILLARS.map((p) => <tr key={p.number}><Td className="font-medium text-ink">{p.name}</Td><Td>{name(school.pillarLeads.find((l) => l.pillarNumber === p.number)?.userId)}</Td>{manage && <Td right><PillarLeadButton school={school} pillarNumber={p.number} /></Td>}</tr>)}
           </Table>
         </Section>
       </div>
-      <ClassSections school={school} canEdit={can(session.role, "team.manage")} />
+      <Section title="Student clubs" action={manage && <AddClubButton schoolId={schoolId} />} flush>
+        <Table caption="Student clubs" empty="No clubs yet." head={["Club", "Teacher in charge", "Meets on"]}>
+          {school.clubChapters.map((c) => <tr key={c.id}><Td className="font-medium text-ink">{c.name}</Td><Td>{name(c.teacherChampionId)}</Td><Td>{c.meetingDay}</Td></tr>)}
+        </Table>
+      </Section>
+      <ClassSections school={school} canEdit={manage} />
     </div>
   );
 }

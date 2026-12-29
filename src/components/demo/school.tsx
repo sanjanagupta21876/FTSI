@@ -13,7 +13,8 @@ import { Table, Td } from "@/components/ui/table";
 import { can } from "@/lib/auth/permissions";
 import { IMPLEMENTATION_STAGES, OPERATING_CYCLE, PILLARS, getAuditStage } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
-import { ACTIVITY_TYPES, currentProgress, cyclePosition, evidenceSummary, latestScorecard, liveSnapshot, recommendations, schoolAudit, schoolStages, schoolTasks, schoolWorkload } from "@/lib/demo/selectors";
+import { canWorkOnActivity } from "@/lib/demo/engine";
+import { ACTIVITY_TYPES, approvedPlan, workingPlan, currentProgress, cyclePosition, evidenceSummary, latestScorecard, liveSnapshot, recommendations, schoolAudit, schoolStages, schoolTasks, schoolWorkload } from "@/lib/demo/selectors";
 import { SCORECARD_QUESTIONS } from "@/lib/demo/seed/reference";
 import type { DemoActivity } from "@/lib/demo/types";
 import { QUARTERS, QUARTER_LABELS, isQuarter } from "@/lib/programme-year";
@@ -21,6 +22,7 @@ import { levelTotal } from "./dashboards";
 import { ActionForm, BandLabel, Bar, BarList, Due, Facts, Field, Muted, ReasonButton, Section, StatRow, announce, score } from "./kit";
 import { EvidenceDecision, EvidenceSource, PillarTag, ReportDecision, ReportFacts } from "./reviews";
 import { AddAction } from "./school-actions";
+import { AuditPillarForm, AuditSummaryForm, BlockDatesButton, EvidenceButton, IndicatorsButton, LabWeekButton, LevelButton, PlanForm, ReportButton, StartAuditButton, UpdateButton } from "./school-forms";
 import { useDemoSession } from "./shell";
 import { TrendLine } from "./trend";
 
@@ -111,12 +113,12 @@ export function SchoolPillar({ schoolId, number }: P & { number: number }) {
 }
 
 export function SchoolActivities({ schoolId }: P) {
-  const { state } = useSchool(schoolId);
+  const { state, session, school } = useSchool(schoolId);
   const [pillar, setPillar] = React.useState("all");
   const rows = state.activities.filter((a) => a.schoolId === schoolId && (pillar === "all" || a.pillarNumber === Number(pillar))).sort(byDate);
   return (
     <div className="space-y-6">
-      <PageHeader title="Activities" description="Only reports accepted by the mentor count towards the scorecard." />
+      <PageHeader title="Activities" description="Only reports accepted by the mentor count towards the scorecard." actions={can(session.role, "activity.create") && school.status === "active" && approvedPlan(state, schoolId) && <Button asChild size="sm"><Link href={`/school/${schoolId}/activities/new`}>Create activity</Link></Button>} />
       <Select aria-label="Filter by pillar" value={pillar} onChange={(e) => setPillar(e.target.value)} className="sm:max-w-72"><option value="all">All pillars</option>{PILLARS.map((p) => <option key={p.number} value={p.number}>{p.name}</option>)}</Select>
       <Section title={`${rows.length} activities`} flush><ActivityTable rows={rows} /></Section>
     </div>
@@ -130,43 +132,49 @@ function ActivityDecision({ activity: a }: { activity: DemoActivity }) {
 }
 
 export function SchoolActivity({ schoolId, id }: P & { id: string }) {
-  const { state, session } = useSchool(schoolId);
+  const { state, session, school, run } = useSchool(schoolId);
   const a = state.activities.find((x) => x.id === id && x.schoolId === schoolId);
   if (!a) return <NoPermissionState message="We could not find that activity." backHref={`/school/${schoolId}/activities`} backLabel="Back to activities" />;
   const at = cyclePosition(a);
+  const mine = school.status === "active" && canWorkOnActivity(state, session, a);
+  const open = ["approved", "report_due"].includes(a.status);
+  const cancellable = !a.report && (open || a.status === "draft" || a.status === "submitted") && school.status === "active" && (mine || can(session.role, "activity.decide"));
   return (
     <div className="space-y-6">
-      <PageHeader title={a.title} description={ACTIVITY_TYPES[a.type].label} breadcrumbs={[{ label: "Activities", href: `/school/${schoolId}/activities` }, { label: a.title }]} actions={<><StatusLabel status={a.status} /><ActivityDecision activity={a} /></>} />
+      <PageHeader title={a.title} description={ACTIVITY_TYPES[a.type].label} breadcrumbs={[{ label: "Activities", href: `/school/${schoolId}/activities` }, { label: a.title }]} actions={<><StatusLabel status={a.status} /><ActivityDecision activity={a} />{cancellable && <ReasonButton label="Cancel activity" title="Cancel this activity?" description="It stays in the records as cancelled." variant="ghost" onSubmit={(reason) => run("cancelActivity", { id: a.id, reason })} />}{mine && a.status === "draft" && <Button asChild size="sm"><Link href={`/school/${schoolId}/activities/${a.id}/edit`}>Edit draft</Link></Button>}</>} />
       {at >= 0 && <ol className="grid grid-cols-5 gap-2">{OPERATING_CYCLE.map((c, i) => <li key={c} aria-current={i === at ? "step" : undefined} className={`border-t-2 pt-1.5 text-xs sm:text-sm ${i <= at ? "border-primary font-medium text-ink" : "border-border text-ink-muted"}`}>{c}</li>)}</ol>}
       {(a.returnReason ?? a.cancelReason) && <Section title="Reason recorded"><p className="text-sm">{a.returnReason ?? a.cancelReason}</p></Section>}
       <Section title="Plan">
         <Facts items={[["Pillar", PILLARS[a.pillarNumber - 1]?.name], ["Objective", a.objective], ["Expected outcome", a.expectedOutcome], ["Date and time", `${formatDisplayDate(a.plannedOn)}, ${a.startTime}`], ["Venue", a.venue], ["Owner", state.users.find((u) => u.id === a.teacherId)?.fullName], ["Classes", a.sectionsCovered.join(", ") || "Teachers only"], ["Approved by", a.approvedByName]]} />
         <ul className="mt-5 grid gap-2 border-t border-border pt-4 text-sm sm:grid-cols-2">{a.checks.map((c) => <li key={c.key} className="flex justify-between gap-3"><span>{c.label}</span><Badge variant={c.isDone ? "success" : "neutral"}>{c.isDone ? "Done" : "Open"}</Badge></li>)}</ul>
       </Section>
-      {a.updates.length > 0 && <Section title="Implementation updates"><ul className="space-y-2 text-sm">{a.updates.map((u) => <li key={u.id}>{u.text} <span className="text-xs text-ink-muted">{u.byName}, {formatDisplayDate(u.at)}</span></li>)}</ul></Section>}
-      <Section title="Activity report" action={a.status === "report_submitted" && can(session.role, "report.review") && <ReportDecision activity={a} />}>
-        {a.report ? <><ReportFacts activity={a} />{a.report.reviewNote && <p className="mt-4 border-t border-border pt-3 text-sm"><span className="text-ink-muted">Mentor feedback: </span>{a.report.reviewNote}</p>}</> : <Muted>No report has been submitted.</Muted>}
+      {(a.updates.length > 0 || (mine && open)) && <Section title="Implementation updates" action={mine && open && <UpdateButton activity={a} />}>{!a.updates.length && <Muted>No updates yet.</Muted>}<ul className="space-y-2 text-sm">{a.updates.map((u) => <li key={u.id}>{u.text} <span className="text-xs text-ink-muted">{u.byName}, {formatDisplayDate(u.at)}</span></li>)}</ul></Section>}
+      <Section title="Activity report" action={a.status === "report_submitted" && can(session.role, "report.review") ? <ReportDecision activity={a} /> : mine && a.status === "report_due" && <ReportButton activity={a} />}>
+        {a.report ? <><ReportFacts activity={a} />{a.report.reviewNote && <p className="mt-4 border-t border-border pt-3 text-sm"><span className="text-ink-muted">Mentor feedback: </span>{a.report.reviewNote}</p>}</> : <Muted>{a.status === "approved" ? `The report opens on ${formatDisplayDate(a.plannedOn)}, the planned date.` : "No report has been submitted."}</Muted>}
       </Section>
     </div>
   );
 }
 
 export function SchoolAudit({ schoolId }: P) {
-  const { state, session, run } = useSchool(schoolId);
+  const { state, session, school, run } = useSchool(schoolId);
   const audit = schoolAudit(state, schoolId);
-  if (!audit) return <><PageHeader title="Readiness audit" /><Muted>The readiness audit has not started.</Muted></>;
+  if (!audit) return <><PageHeader title="Readiness audit" actions={school.status === "active" && can(session.role, "audit.edit") && <StartAuditButton schoolId={schoolId} />} /><Muted>The readiness audit has not started.</Muted></>;
   const total = levelTotal(audit);
+  const editing = audit.status === "draft" && school.status === "active" && can(session.role, "audit.edit");
   const complete = Object.keys(audit.pillarLevels).length === 6;
   return (
     <div className="space-y-6">
-      <PageHeader title="Readiness audit" description="Three questions for each pillar. The baseline locks when the Principal and mentor have both signed." actions={<><StatusLabel status={audit.status} />{audit.status !== "locked" && can(session.role, "audit.sign") && <Button size="sm" onClick={() => announce(run("signAudit", { schoolId }))}>Sign audit</Button>}</>} />
+      <PageHeader title="Readiness audit" description="Three questions for each pillar. The baseline locks when the Principal and mentor have both signed." actions={<><StatusLabel status={audit.status} />{["verified", "principal_signed"].includes(audit.status) && can(session.role, "audit.sign") && <ReasonButton label="Return audit" title="Return this audit for correction?" description="Existing signatures are cleared." onSubmit={(reason) => run("returnAudit", { schoolId, reason })} />}{audit.status !== "locked" && can(session.role, "audit.sign") && !(session.role === "mentor" ? audit.signedByMentorAt : audit.signedByPrincipalAt) && <Button size="sm" onClick={() => announce(run("signAudit", { schoolId }))}>Sign audit</Button>}</>} />
       <StatRow items={[{ label: "Answered", value: `${audit.answers.length} of 18` }, { label: "Baseline", value: complete ? `${total}/24` : "Incomplete", detail: complete ? getAuditStage(total) : undefined }, { label: "Visit date", value: formatDisplayDate(audit.visitOn) }]} />
-      <Section title="Priority gaps"><ul className="list-disc space-y-1 pl-5 text-sm">{audit.gaps.map((g) => <li key={g}>{g}</li>)}</ul></Section>
+      {audit.returnReason && <Section title="Returned for correction"><p className="text-sm">{audit.returnReason}</p></Section>}
+      <Section title={editing ? "Priority gaps and surveys" : "Priority gaps"}>{editing ? <AuditSummaryForm schoolId={schoolId} audit={audit} /> : <ul className="list-disc space-y-1 pl-5 text-sm">{audit.gaps.map((g) => <li key={g}>{g}</li>)}</ul>}</Section>
       {PILLARS.map((p) => (
-        <Section key={p.number} title={p.name} action={<Badge variant="primary">{audit.pillarLevels[p.number] ? `Level ${audit.pillarLevels[p.number]!.level} of 4` : "Not complete"}</Badge>} flush>
+        <Section key={p.number} title={p.name} action={<div className="flex items-center gap-2"><Badge variant="primary">{audit.pillarLevels[p.number] ? `Level ${audit.pillarLevels[p.number]!.level} of 4` : "Not complete"}</Badge>{editing && session.role === "mentor" && audit.pillarLevels[p.number] && <LevelButton schoolId={schoolId} pillarNumber={p.number} level={audit.pillarLevels[p.number]!.level} />}</div>} flush={!editing}>
+          {editing ? <AuditPillarForm schoolId={schoolId} audit={audit} pillarNumber={p.number} /> :
           <Table caption={p.name} head={["Question", "Answer", "Note"]}>
             {state.auditQuestions.filter((q) => q.pillarNumber === p.number).map((q) => { const x = audit.answers.find((y) => y.questionId === q.id); return <tr key={q.id}><Td className="text-ink">{q.text}</Td><Td className="capitalize">{x?.answer ?? "Not answered"}</Td><Td>{x?.note}</Td></tr>; })}
-          </Table>
+          </Table>}
         </Section>
       ))}
     </div>
@@ -174,15 +182,19 @@ export function SchoolAudit({ schoolId }: P) {
 }
 
 export function SchoolPlan({ schoolId }: P) {
-  const { state, session, run } = useSchool(schoolId);
+  const { state, session, school, run } = useSchool(schoolId);
+  const editor = school.status === "active" && can(session.role, "plan.edit");
+  const canStart = editor && !workingPlan(state, schoolId) && schoolAudit(state, schoolId)?.status === "locked";
   const plans = state.annualPlans.filter((p) => p.schoolId === schoolId).sort((a, b) => b.version - a.version);
   const [picked, setPicked] = React.useState("");
   const plan = plans.find((p) => p.id === picked) ?? plans[0];
-  if (!plan) return <><PageHeader title="Annual plan" /><Muted>No annual plan yet. Planning starts after the readiness baseline is locked.</Muted></>;
+  if (!plan) return <><PageHeader title="Annual plan" actions={canStart && <Button size="sm" onClick={() => announce(run("startPlan", { schoolId }))}>Start annual plan</Button>} /><Muted>No annual plan yet. Planning starts after the readiness baseline is locked.</Muted></>;
   return (
     <div className="space-y-6">
-      <PageHeader title="Annual plan" description={`Version ${plan.version}. ${plan.decidedByName ? `Approved by ${plan.decidedByName} on ${formatDisplayDate(plan.decidedAt)}.` : ""}`} actions={<><StatusLabel status={plan.status} />{plan.status === "submitted" && can(session.role, "plan.decide") && <><ReasonButton label="Return" title="Return this plan?" onSubmit={(reason) => run("decidePlan", { id: plan.id, approve: false, reason })} /><Button size="sm" onClick={() => announce(run("decidePlan", { id: plan.id, approve: true }))}>Approve plan</Button></>}</>} />
+      <PageHeader title="Annual plan" description={`Version ${plan.version}. ${plan.decidedByName ? `Approved by ${plan.decidedByName} on ${formatDisplayDate(plan.decidedAt)}.` : ""}`} actions={<><StatusLabel status={plan.status} />{plan.status === "submitted" && can(session.role, "plan.decide") && <><ReasonButton label="Return" title="Return this plan?" onSubmit={(reason) => run("decidePlan", { id: plan.id, approve: false, reason })} /><Button size="sm" onClick={() => announce(run("decidePlan", { id: plan.id, approve: true }))}>Approve plan</Button></>}{canStart && <Button size="sm" variant="secondary" onClick={() => { if (announce(run("startPlan", { schoolId })).ok) setPicked(""); }}>Start a revision</Button>}</>} />
+      {plan.returnReason && plan.status === "draft" && <Section title="Returned by the Principal"><p className="text-sm">{plan.returnReason}</p></Section>}
       {plans.length > 1 && <Select aria-label="Plan version" value={plan.id} onChange={(e) => setPicked(e.target.value)} className="sm:max-w-60">{plans.map((p) => <option key={p.id} value={p.id}>Version {p.version} ({p.status})</option>)}</Select>}
+      {plan.status === "draft" && editor ? <Section title={`Edit version ${plan.version}`}><PlanForm key={plan.id} schoolId={schoolId} plan={plan} /></Section> : <>
       <Section title="School goals"><ol className="list-decimal space-y-1 pl-5 text-sm">{plan.goals.map((g) => <li key={g}>{g}</li>)}</ol></Section>
       <div className="grid gap-6 lg:grid-cols-2">
         {PILLARS.map((p) => (
@@ -193,35 +205,38 @@ export function SchoolPlan({ schoolId }: P) {
           </Section>
         ))}
       </div>
+      </>}
     </div>
   );
 }
 
 export function SchoolCalendar({ schoolId }: P) {
-  const { state } = useSchool(schoolId);
+  const { state, session, school, run } = useSchool(schoolId);
+  const canBlock = school.status === "active" && can(session.role, "calendar.block");
   const blocked = state.blockedDates.filter((b) => b.schoolId === schoolId).sort((a, b) => a.startsOn.localeCompare(b.startsOn));
   return (
     <div className="space-y-6">
-      <PageHeader title="Calendar" description="Planned activities and dates the school has blocked." />
-      <Section title="Blocked dates" flush><Table caption="Blocked dates" head={["Reason", "Type", "From", "To"]}>{blocked.map((b) => <tr key={b.id}><Td className="font-medium text-ink">{b.label}</Td><Td className="capitalize">{b.kind}</Td><Td>{formatDisplayDate(b.startsOn)}</Td><Td>{formatDisplayDate(b.endsOn)}</Td></tr>)}</Table></Section>
+      <PageHeader title="Calendar" description="Planned activities and dates the school has blocked." actions={canBlock && <BlockDatesButton school={school} />} />
+      <Section title="Blocked dates" flush><Table caption="Blocked dates" head={["Reason", "Type", "From", "To", ...(canBlock ? [{ label: "Action", right: true }] : [])]}>{blocked.map((b) => <tr key={b.id}><Td className="font-medium text-ink">{b.label}</Td><Td className="capitalize">{b.kind}</Td><Td>{formatDisplayDate(b.startsOn)}</Td><Td>{formatDisplayDate(b.endsOn)}</Td>{canBlock && <Td right><Button size="sm" variant="ghost" onClick={() => announce(run("removeBlockedDate", { id: b.id }))}>Remove</Button></Td>}</tr>)}</Table></Section>
       <Section title="Activities in date order" flush><ActivityTable rows={state.activities.filter((a) => a.schoolId === schoolId).sort((a, b) => a.plannedOn.localeCompare(b.plannedOn))} /></Section>
     </div>
   );
 }
 
 export function SchoolEvidence({ schoolId }: P) {
-  const { state, session } = useSchool(schoolId);
+  const { state, session, user, school } = useSchool(schoolId);
+  const canAdd = (pillar: number | null) => school.status === "active" && can(session.role, "evidence.add") && (session.role !== "pillar_lead" || school.pillarLeads.some((l) => l.userId === user.id && l.pillarNumber === pillar));
   const ev = evidenceSummary(state, schoolId);
   return (
     <div className="space-y-6">
       <PageHeader title="Evidence" description="Student media stays in the school's own storage. Only verified links are recorded here." />
       <StatRow items={[{ label: "Accepted", value: ev.accepted }, { label: "In review", value: ev.added }, { label: "Returned", value: ev.returned }, { label: "Missing", value: ev.missing }]} />
       <Section title={`${ev.total} checklist items`} flush>
-        <Table caption="Evidence checklist" head={["Item", "Source", "Status", { label: "Review", right: true }]}>
+        <Table caption="Evidence checklist" head={["Item", "Source", "Status", { label: "Action", right: true }]}>
           {state.evidenceRequirements.map((r) => {
             const items = state.evidenceItems.filter((e) => e.schoolId === schoolId && e.requirementId === r.id);
             const item = items.find((e) => e.status === "accepted") ?? items[0];
-            return <tr key={r.id}><Td><p className="font-medium text-ink">{r.label}</p><PillarTag number={r.pillarNumber} />{item?.reviewNote && <p className="text-xs text-ink">Mentor: {item.reviewNote}</p>}</Td><Td>{item && <EvidenceSource item={item} />}</Td><Td><StatusLabel status={item?.status ?? "missing"} /></Td><Td right>{item?.status === "added" && can(session.role, "evidence.review") && <EvidenceDecision item={item} />}</Td></tr>;
+            return <tr key={r.id}><Td><p className="font-medium text-ink">{r.label}</p><PillarTag number={r.pillarNumber} />{item?.reviewNote && <p className="text-xs text-ink">Mentor: {item.reviewNote}</p>}</Td><Td>{item && <EvidenceSource item={item} />}</Td><Td><StatusLabel status={item?.status ?? "missing"} /></Td><Td right>{item?.status === "added" && can(session.role, "evidence.review") && <EvidenceDecision item={item} />}{canAdd(r.pillarNumber) && (!item || item.status === "returned") && <EvidenceButton schoolId={schoolId} requirementId={r.id} existing={item} />}</Td></tr>;
           })}
         </Table>
       </Section>
@@ -230,9 +245,9 @@ export function SchoolEvidence({ schoolId }: P) {
 }
 
 export function SchoolLab({ schoolId }: P) {
-  const { state } = useSchool(schoolId);
+  const { state, session, school } = useSchool(schoolId);
   const logs = state.labLogs.filter((l) => l.schoolId === schoolId).sort((a, b) => b.weekStartsOn.localeCompare(a.weekStartsOn));
-  return <div className="space-y-6"><PageHeader title="Lab use" description="Timetabled lab periods that were used, by week." /><Section title="Weekly record">{logs.length ? <BarList items={logs.map((l) => ({ label: `Week of ${formatDisplayDate(l.weekStartsOn)}`, value: (l.used / l.timetabled) * 100, note: `${l.used} of ${l.timetabled}` }))} /> : <Muted>No lab weeks recorded.</Muted>}</Section></div>;
+  return <div className="space-y-6"><PageHeader title="Lab use" description="Timetabled lab periods that were used, by week." actions={school.status === "active" && can(session.role, "lab.log") && <LabWeekButton schoolId={schoolId} />} /><Section title="Weekly record">{logs.length ? <BarList items={logs.map((l) => ({ label: `Week of ${formatDisplayDate(l.weekStartsOn)}`, value: (l.used / l.timetabled) * 100, note: `${l.used} of ${l.timetabled}` }))} /> : <Muted>No lab weeks recorded.</Muted>}</Section></div>;
 }
 
 export function SchoolApprovals({ schoolId }: P) {
@@ -252,12 +267,12 @@ export function SchoolApprovals({ schoolId }: P) {
 }
 
 export function SchoolScorecards({ schoolId }: P) {
-  const { state } = useSchool(schoolId);
+  const { state, session, school } = useSchool(schoolId);
   const rows = QUARTERS.map((q) => ({ q, card: latestScorecard(state, schoolId, q) }));
   const value = (r: (typeof rows)[number]) => r.card?.snapshot?.overall ?? (r.card ? liveSnapshot(state, schoolId, r.q).overall : null);
   return (
     <div className="space-y-6">
-      <PageHeader title="Scorecards" description="Progress over the April to March session." />
+      <PageHeader title="Scorecards" description="Progress over the April to March session." actions={school.status === "active" && approvedPlan(state, schoolId) && can(session.role, "scorecard.prepare") && <IndicatorsButton schoolId={schoolId} />} />
       <Section title="Overall progress by quarter"><TrendLine points={rows.map((r) => ({ label: QUARTER_LABELS[r.q], value: value(r), note: r.card?.snapshot ? "Frozen figures" : r.card ? "Live, not yet prepared" : "Not started" }))} /></Section>
       <Section title="Quarterly scorecards" flush><Table caption="Quarterly scorecards" head={["Quarter", "Status", { label: "Overall", right: true }]}>{rows.map((r) => <tr key={r.q}><Td>{r.card ? <Link className="font-medium text-primary hover:underline" href={`/school/${schoolId}/scorecards/${r.q}`}>{QUARTER_LABELS[r.q]}</Link> : QUARTER_LABELS[r.q]}</Td><Td>{r.card ? <StatusLabel status={r.card.status} /> : "Not started"}</Td><Td right>{score(value(r))}</Td></tr>)}</Table></Section>
     </div>
@@ -283,9 +298,9 @@ export function SchoolScorecard({ schoolId, period }: P & { period: string }) {
       <Section title="Gaps and recommended actions">{advice.length ? <ul className="divide-y divide-border">{advice.map((r) => <li key={r.pillarNumber} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="max-w-2xl text-sm"><p className="font-medium text-ink">{PILLARS[r.pillarNumber - 1]?.name}: {r.gap}</p><p className="text-ink-muted">{r.action}</p></div><AddAction schoolId={schoolId} pillarNumber={r.pillarNumber} title={r.action} source="scorecard" /></li>)}</ul> : <Muted>All pillars are on track.</Muted>}</Section>
       <Section title="Review and sign-off">
         {sign ? (
-          <ActionForm submitLabel="Sign scorecard" onSubmit={(v) => run("signScorecard", { id: card.id, answers: Object.fromEntries(SCORECARD_QUESTIONS.map((q) => [q.key, v.text(q.key)])) })}>
+          <div className="space-y-4"><ActionForm submitLabel="Sign scorecard" onSubmit={(v) => run("signScorecard", { id: card.id, answers: Object.fromEntries(SCORECARD_QUESTIONS.map((q) => [q.key, v.text(q.key)])) })}>
             {session.role === "principal" && SCORECARD_QUESTIONS.map((q) => <Field key={q.key} label={q.text}><Textarea name={q.key} defaultValue={card.answers[q.key]} /></Field>)}
-          </ActionForm>
+          </ActionForm><div className="flex justify-end"><ReasonButton label="Return scorecard" title="Return this scorecard?" description="The frozen figures and any signature are cleared so the Coordinator can prepare it again." onSubmit={(reason) => run("returnScorecard", { id: card.id, reason })} /></div></div>
         ) : (
           <Facts items={[...SCORECARD_QUESTIONS.filter((q) => card.answers[q.key]).map((q): [string, string | undefined] => [q.text, card.answers[q.key]]), ["Principal", card.principalSignedByName ?? "Not signed"], ["Mentor", card.mentorSignedByName ?? "Not signed"], ["Released by", card.releasedByName ?? "Not released"]]} />
         )}

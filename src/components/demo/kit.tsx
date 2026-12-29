@@ -44,7 +44,7 @@ export function NoticeHost() {
     () => null,
   );
   return (
-    <div aria-live="polite" className="no-print pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex justify-center sm:left-auto sm:right-6 sm:justify-end">
+    <div aria-live="polite" className="no-print pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex justify-center lg:right-auto lg:left-3 lg:w-[14.5rem]">
       {current && (
         <div key={current.id} className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-lg border border-border bg-surface px-4 py-3 text-sm shadow-lg">
           {current.ok ? (

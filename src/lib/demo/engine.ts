@@ -503,19 +503,27 @@ export const commands = {
     return "Readiness audit started.";
   },
 
-  saveAuditAnswer(ctx: Context, input: { schoolId: string; questionId: string; answer: "yes" | "partly" | "no"; note: string }) {
+  /** Saves a group of answers together: if one is refused, none are saved. */
+  saveAuditAnswers(ctx: Context, input: { schoolId: string; answers: Array<{ questionId: string; answer: "yes" | "partly" | "no"; note: string }> }) {
     const school = ctx.school("audit.edit", input.schoolId);
     const audit = draftAudit(ctx.state, school.id);
-    const question = find(ctx.state.auditQuestions, input.questionId, "Question");
-    const row = { questionId: question.id, answer: input.answer, note: optionalText(input.note, "Note") };
-    audit.answers = [...audit.answers.filter((a) => a.questionId !== question.id), row];
-    const own = new Set(ctx.state.auditQuestions.filter((q) => q.pillarNumber === question.pillarNumber).map((q) => q.id));
-    const given = audit.answers.filter((a) => own.has(a.questionId));
-    if (given.length === own.size) {
-      const suggestedLevel = getSuggestedPillarLevel(given.map((g) => g.answer));
-      audit.pillarLevels[question.pillarNumber] = { level: suggestedLevel, suggestedLevel };
+    if (!input.answers.length) fail("Choose at least one answer.");
+    for (const given of input.answers) {
+      const question = find(ctx.state.auditQuestions, given.questionId, "Question");
+      if (given.answer !== "yes" && !given.note.trim()) fail("Partly and No answers need a short note.");
+      const before = audit.answers.find((x) => x.questionId === question.id);
+      audit.answers = [...audit.answers.filter((x) => x.questionId !== question.id), { questionId: question.id, answer: given.answer, note: optionalText(given.note, "Note") }];
+      // A mentor's adjusted level stands until one of the pillar's answers actually changes.
+      if (before?.answer === given.answer && audit.pillarLevels[question.pillarNumber]) continue;
+      const own = new Set(ctx.state.auditQuestions.filter((q) => q.pillarNumber === question.pillarNumber).map((q) => q.id));
+      const all = audit.answers.filter((x) => own.has(x.questionId));
+      if (all.length === own.size) {
+        const suggestedLevel = getSuggestedPillarLevel(all.map((g) => g.answer));
+        audit.pillarLevels[question.pillarNumber] = { level: suggestedLevel, suggestedLevel };
+      }
     }
-    return `Saved. ${audit.answers.length} of ${ctx.state.auditQuestions.length} answered.`;
+    ctx.log(school.id, "audit.answered", "audits", `Audit answers saved: ${audit.answers.length} of ${ctx.state.auditQuestions.length}.`);
+    return `Answers saved. ${audit.answers.length} of ${ctx.state.auditQuestions.length} answered.`;
   },
 
   setPillarLevel(ctx: Context, input: { schoolId: string; pillarNumber: number; level: 1 | 2 | 3 | 4 }) {
