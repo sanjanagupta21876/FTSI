@@ -1,9 +1,9 @@
-import { AdminSchoolsDemo } from "@/components/demo/admin-views";
+import { AdminSchools } from "@/components/demo/admin-schools";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default function AdminSchoolsPage() {
-  if (isDemoMode()) return <AdminSchoolsDemo />;
+  if (isDemoMode()) return <AdminSchools />;
   return (
     <PhaseModulePage
       title="Schools"

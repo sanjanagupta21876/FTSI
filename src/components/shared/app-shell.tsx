@@ -1,10 +1,13 @@
 "use client";
 
 import * as React from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  ArrowLeft,
+  ArrowLeftRight,
   Award,
   Bell,
   Building2,
@@ -22,7 +25,6 @@ import {
   MessageSquareText,
   Settings,
   ShieldCheck,
-  SwitchCamera,
   UserCheck,
   UserCircle,
   Users,
@@ -53,7 +55,8 @@ export type NavIconKey =
   | "evidence"
   | "lab"
   | "actions"
-  | "check-ins";
+  | "check-ins"
+  | "back";
 
 const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
@@ -75,6 +78,7 @@ const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>>
   lab: FlaskConical,
   actions: MessageSquareText,
   "check-ins": ClipboardCheck,
+  back: ArrowLeft,
 };
 
 export type NavItem = {
@@ -92,6 +96,8 @@ export function AppShell({
   userEmail,
   unreadNotifications = 0,
   workspaces = [],
+  homeHref = "/workspaces",
+  onSignOut,
   children,
 }: {
   navItems: NavItem[];
@@ -101,6 +107,9 @@ export function AppShell({
   userEmail: string;
   unreadNotifications?: number;
   workspaces?: WorkspaceOption[];
+  homeHref?: string;
+  /** Demo Mode ends its own browser session. Live mode always uses the server action. */
+  onSignOut?: () => void;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -115,13 +124,13 @@ export function AppShell({
     <div className="flex h-full flex-col bg-surface border-r border-border">
       {/* Platform identity */}
       <div className="flex h-16 items-center justify-between px-4 border-b border-border">
-        <Link href="/workspaces" className="flex items-center gap-2.5 min-w-0">
+        <Link href={homeHref} className="flex items-center gap-2.5 min-w-0">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-white font-semibold text-xs tracking-tight">
             FT
           </div>
           <div className="min-w-0 leading-tight">
             <p className="text-sm font-semibold text-ink truncate">{MESSAGES.brand.name}</p>
-            <p className="text-[11px] text-ink-muted truncate">{MESSAGES.brand.organisation}</p>
+            <p className="text-xs text-ink-muted truncate">{MESSAGES.brand.organisation}</p>
           </div>
         </Link>
         <button
@@ -136,7 +145,7 @@ export function AppShell({
 
       {/* Active workspace & role pill */}
       <div className="px-3 py-3 border-b border-border/70 bg-surface-subtle/60">
-        <p className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+        <p className="text-xs text-ink-muted">
           Current workspace
         </p>
         <p className="mt-0.5 text-sm font-medium text-ink truncate">{workspaceLabel}</p>
@@ -146,7 +155,7 @@ export function AppShell({
             href="/workspaces"
             className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-primary"
           >
-            <SwitchCamera className="h-3.5 w-3.5" aria-hidden />
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
             {MESSAGES.actions.switchWorkspace}
           </Link>
         )}
@@ -197,7 +206,7 @@ export function AppShell({
             Notifications
           </span>
           {unreadNotifications > 0 && (
-            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-white">
+            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-white">
               {unreadNotifications}
             </span>
           )}
@@ -223,10 +232,10 @@ export function AppShell({
             </div>
             <div className="min-w-0 leading-tight">
               <p className="text-xs font-medium text-ink truncate">{userName}</p>
-              <p className="text-[11px] text-ink-subtle truncate">{userEmail}</p>
+              <p className="text-xs text-ink-muted truncate">{userEmail}</p>
             </div>
           </div>
-          <form action={signOutAction}>
+          <form action={onSignOut ?? signOutAction}>
             <Button
               type="submit"
               variant="ghost"
@@ -245,12 +254,12 @@ export function AppShell({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-surface-subtle">
       {/* Desktop persistent sidebar */}
-      <aside className="hidden lg:block lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen no-print">
+      <aside className="hidden lg:block lg:w-64 lg:shrink-0 lg:sticky lg:top-[var(--banner-height,0px)] lg:h-[calc(100dvh-var(--banner-height,0px))] no-print">
         {sidebarContent}
       </aside>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface px-3 lg:hidden no-print">
+      <header className="sticky top-[var(--banner-height,0px)] z-30 flex h-14 items-center justify-between border-b border-border bg-surface px-3 lg:hidden no-print">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -262,7 +271,7 @@ export function AppShell({
           </button>
           <div className="min-w-0 leading-tight">
             <p className="text-sm font-semibold text-ink truncate">{MESSAGES.brand.name}</p>
-            <p className="text-[11px] text-ink-muted truncate">{workspaceLabel}</p>
+            <p className="text-xs text-ink-muted truncate">{workspaceLabel}</p>
           </div>
         </div>
         <Link
@@ -277,21 +286,19 @@ export function AppShell({
         </Link>
       </header>
 
-      {/* Mobile slide-over drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden no-print" role="dialog" aria-modal="true">
-          <button
-            type="button"
-            className="fixed inset-0 bg-ink/40"
-            aria-label="Close overlay"
-            onClick={() => setMobileOpen(false)}
-          />
-          <div className="relative z-10 w-72 max-w-[85vw] h-full">{sidebarContent}</div>
-        </div>
-      )}
+      {/* Mobile navigation: focus is trapped and Escape closes it */}
+      <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/40 lg:hidden" />
+          <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] focus:outline-none lg:hidden">
+            <Dialog.Title className="sr-only">Navigation</Dialog.Title>
+            {sidebarContent}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       {/* Main workspace content */}
-      <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-[1360px] w-full mx-auto">
+      <main id="main" className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-[1360px] w-full mx-auto">
         {children}
       </main>
     </div>

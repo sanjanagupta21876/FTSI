@@ -1,9 +1,9 @@
-import { AdminSettingsDemo } from "@/components/demo/admin-views";
+import { AdminSettings } from "@/components/demo/admin-people";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default function AdminSettingsPage() {
-  if (isDemoMode()) return <AdminSettingsDemo />;
+  if (isDemoMode()) return <AdminSettings />;
   return (
     <PhaseModulePage
       title="Reference data and settings"

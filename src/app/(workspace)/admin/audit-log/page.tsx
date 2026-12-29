@@ -1,9 +1,9 @@
-import { AdminAuditLogDemo } from "@/components/demo/admin-views";
+import { AdminAuditLog } from "@/components/demo/admin-people";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default function AdminAuditLogPage() {
-  if (isDemoMode()) return <AdminAuditLogDemo />;
+  if (isDemoMode()) return <AdminAuditLog />;
   return (
     <PhaseModulePage
       title="Audit log"

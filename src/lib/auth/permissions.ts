@@ -1,0 +1,98 @@
+import {
+  isInternalRole,
+  type AppRole,
+  type InternalRole,
+  type SchoolRole,
+} from "@/lib/constants/roles";
+
+/**
+ * Single role → capability matrix (Blueprint Section 4.1).
+ * Used for navigation, route guards and Demo Mode commands. In live mode PostgreSQL RLS and the
+ * SECURITY DEFINER workflow functions make the same checks independently.
+ */
+const OVERSIGHT: InternalRole[] = ["admin", "programme", "ops"];
+
+export type AdminSection =
+  | "overview"
+  | "schools"
+  | "mentors"
+  | "users"
+  | "scorecards"
+  | "settings"
+  | "audit-log";
+
+const ADMIN_SECTIONS: Record<AdminSection, InternalRole[]> = {
+  overview: OVERSIGHT,
+  schools: OVERSIGHT,
+  mentors: OVERSIGHT,
+  users: ["admin", "ops"],
+  scorecards: ["admin", "programme"],
+  settings: ["admin"],
+  "audit-log": ["admin", "programme"],
+};
+
+export function canOpenAdminSection(roles: readonly AppRole[], section: AdminSection): boolean {
+  return roles.some((r) => isInternalRole(r) && ADMIN_SECTIONS[section].includes(r));
+}
+
+/** Resolve which admin section a path belongs to. Unknown paths fall back to `overview`. */
+export function adminSectionFromPath(pathname: string): AdminSection {
+  const segment = pathname.split("/")[2] ?? "";
+  return segment in ADMIN_SECTIONS ? (segment as AdminSection) : "overview";
+}
+
+const CAPABILITIES = {
+  "school.create": ["admin", "ops"],
+  "school.edit": ["admin", "ops"],
+  "school.onboard": ["ops"],
+  "school.activate": ["ops"],
+  "mentor.propose": ["ops"],
+  "mentor.decide": ["programme"],
+  "invitation.manage": ["admin", "ops"],
+  "membership.end": ["admin", "ops"],
+  "setting.update": ["admin"],
+  "team.manage": ["principal", "coordinator"],
+  "audit.edit": ["coordinator", "mentor"],
+  "audit.sign": ["principal", "mentor"],
+  "plan.edit": ["coordinator"],
+  "plan.decide": ["principal"],
+  "calendar.block": ["principal", "coordinator"],
+  "activity.create": ["coordinator", "pillar_lead", "teacher"],
+  "activity.decide": ["principal"],
+  "report.review": ["mentor"],
+  "evidence.add": ["coordinator", "pillar_lead", "teacher"],
+  "evidence.review": ["mentor"],
+  "lab.log": ["coordinator", "pillar_lead"],
+  "checkin.log": ["mentor"],
+  "checkin.view": ["admin", "programme", "ops", "mentor", "principal", "coordinator"],
+  "visit.log": ["mentor"],
+  "visit.agree": ["principal"],
+  "action.create": ["mentor", "principal", "coordinator"],
+  "recovery.manage": ["mentor", "coordinator"],
+  "scorecard.prepare": ["coordinator"],
+  "scorecard.sign": ["principal", "mentor"],
+  "scorecard.release": ["programme"],
+} as const satisfies Record<string, readonly AppRole[]>;
+
+export type Capability = keyof typeof CAPABILITIES;
+
+export function can(role: AppRole | null | undefined, capability: Capability): boolean {
+  return !!role && (CAPABILITIES[capability] as readonly AppRole[]).includes(role);
+}
+
+/** Pages inside a school workspace that are not open to every school role. */
+const RESTRICTED_SCHOOL_PAGES: Record<string, readonly SchoolRole[]> = {
+  approvals: ["principal"],
+  team: ["principal", "coordinator"],
+  audit: ["principal", "coordinator", "pillar_lead"],
+  lab: ["principal", "coordinator", "pillar_lead"],
+  scorecards: ["principal", "coordinator", "pillar_lead"],
+  plan: ["principal", "coordinator", "pillar_lead"],
+};
+
+/** Merapath oversight and the assigned mentor may read every page except the approval queue. */
+export function canOpenSchoolPage(role: AppRole, page: string): boolean {
+  if (isInternalRole(role)) return page !== "approvals";
+  const allowed = RESTRICTED_SCHOOL_PAGES[page];
+  return !allowed || allowed.includes(role);
+}

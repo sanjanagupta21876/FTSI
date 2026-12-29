@@ -1,7 +1,10 @@
+import { SchoolEvidence } from "@/components/demo/school";
+import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 
 export default async function SchoolEvidencePage({ params }: { params: Promise<{ schoolId: string }> }) {
   const { schoolId } = await params;
+  if (isDemoMode()) return <SchoolEvidence schoolId={schoolId} />;
   return (
     <PhaseModulePage
       title="Evidence pack"

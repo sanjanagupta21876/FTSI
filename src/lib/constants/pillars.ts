@@ -16,16 +16,22 @@ export const PILLARS: readonly PillarMeta[] = [
   { number: 6, name: "Capacity Building and Recognition", shortName: "Capacity" },
 ] as const;
 
-export const LIFECYCLE_STAGES = [
-  "Registration",
-  "Onboarding",
-  "Readiness Audit",
-  "Annual Plan",
-  "Activities",
-  "Evidence",
-  "Mentor Reviews",
-  "Quarterly Scorecard",
+/** The eight FTSI implementation stages, in delivery order (April to March). */
+export const IMPLEMENTATION_STAGES = [
+  { key: "register", name: "Register", description: "School agreement, team, session and mentor in place" },
+  { key: "audit", name: "Audit", description: "Readiness baseline answered, signed and locked" },
+  { key: "plan", name: "Plan", description: "Annual plan approved by the Principal" },
+  { key: "train", name: "Train", description: "Teacher training delivered and accepted" },
+  { key: "engage", name: "Engage", description: "AI lessons and cyber-safety capsules running" },
+  { key: "connect", name: "Connect", description: "Industry visits, talks and mentor sessions held" },
+  { key: "build", name: "Build", description: "Lab prototypes and startup workshops under way" },
+  { key: "assess", name: "Assess", description: "Quarterly scorecards signed and released" },
 ] as const;
+
+export type StageKey = (typeof IMPLEMENTATION_STAGES)[number]["key"];
+
+/** Operating cycle followed by every activity. */
+export const OPERATING_CYCLE = ["Design", "Plan", "Implement", "Record", "Improve"] as const;
 
 export type SchoolStatus = "prospect" | "onboarding" | "active" | "paused" | "closed";
 export type AuditStatus = "draft" | "verified" | "principal_signed" | "locked";

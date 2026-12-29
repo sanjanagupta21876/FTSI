@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/shared/app-shell";
 import { ConfigBanner } from "@/components/shared/banners";
 import { NoPermissionState } from "@/components/shared/states";
-import { DemoAppShell } from "@/components/demo/demo-app-shell";
+import { DemoShell } from "@/components/demo/shell";
 import { requireInternalRole } from "@/lib/auth/guards";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import { getMentorNavItems } from "@/lib/navigation";
@@ -13,7 +13,7 @@ export default async function MentorLayout({
   children: React.ReactNode;
 }) {
   if (isDemoMode()) {
-    return <DemoAppShell scope="mentor">{children}</DemoAppShell>;
+    return <DemoShell>{children}</DemoShell>;
   }
 
   const configured = isSupabaseConfigured();

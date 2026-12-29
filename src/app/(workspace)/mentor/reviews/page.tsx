@@ -1,9 +1,9 @@
-import { MentorReviewsDemo } from "@/components/demo/mentor-views";
+import { MentorReviews } from "@/components/demo/mentor";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 
 export default function MentorReviewsPage() {
-  if (isDemoMode()) return <MentorReviewsDemo />;
+  if (isDemoMode()) return <MentorReviews />;
   return (
     <PhaseModulePage
       title="Review queue"

@@ -8,6 +8,16 @@ import type {
   ScorecardStatus,
 } from "@/lib/constants/pillars";
 import type { AppRole, InternalRole, SchoolRole } from "@/lib/constants/roles";
+import type { CalculatedMetric } from "@/features/scorecards/calculations";
+import type { PillarProgress } from "@/features/scorecards/pillar-progress";
+import type { Quarter } from "@/lib/programme-year";
+
+/** The persona currently being demonstrated. */
+export type DemoSession = {
+  userId: string;
+  role: AppRole;
+  schoolId: string | null;
+};
 
 export type DemoUser = {
   id: string;
@@ -224,7 +234,9 @@ export type DemoActivity = {
   venue: string;
   teacherId: string;
   supportLevel: "guide" | "assist" | "deliver";
-  isCyberCapsule?: boolean;
+  /** Required cyber-safety capsule delivered (1 or 2). */
+  capsule?: 1 | 2;
+  expectedOutcome: string;
   sectionsCovered: string[];
   clashOverrideReason?: string;
   status: ActivityStatus;
@@ -233,6 +245,7 @@ export type DemoActivity = {
   approvedAt?: string;
   returnReason?: string;
   cancelReason?: string;
+  updates: Array<{ id: string; at: string; byName: string; text: string }>;
   report?: DemoActivityReport;
 };
 
@@ -304,6 +317,7 @@ export type DemoActionItem = {
   id: string;
   schoolId: string;
   sourceType: "audit" | "check_in" | "visit" | "scorecard" | "manual";
+  pillarNumber?: number;
   title: string;
   ownerId: string;
   dueOn: string;
@@ -315,7 +329,7 @@ export type DemoRecoveryPlan = {
   id: string;
   schoolId: string;
   pillarNumber: number;
-  quarter: "q1" | "q2" | "q3" | "q4";
+  quarter: Quarter;
   cause: string;
   ownerId: string;
   startsOn: string;
@@ -325,22 +339,32 @@ export type DemoRecoveryPlan = {
   actualResult?: string;
 };
 
+/** Year-to-date counts the coordinator confirms each quarter (no accepted report produces them). */
 export type DemoIndicatorCounts = {
   schoolId: string;
+  quarter: Quarter;
   certifiedTeachers: number;
-  aiCertifiedTeachers: number;
-  cyberCertifiedTeachers: number;
-  cyberSectionsCompleted: number;
   testedPrototypes: number;
+  confirmedByName: string;
+};
+
+export type DemoScorecardSnapshot = {
+  capturedAt: string;
+  metrics: CalculatedMetric[];
+  pillars: PillarProgress[];
+  overall: number | null;
 };
 
 export type DemoScorecard = {
   id: string;
   schoolId: string;
-  period: "start" | "q1" | "q2" | "q3" | "q4";
+  period: Quarter;
   version: number;
   status: ScorecardStatus;
   answers: Record<string, string>;
+  /** Frozen when the coordinator prepares the scorecard. Never recalculated afterwards. */
+  snapshot?: DemoScorecardSnapshot;
+  preparedByName?: string;
   principalSignedByName?: string;
   principalSignedAt?: string;
   mentorSignedByName?: string;
@@ -353,6 +377,7 @@ export type DemoScorecard = {
 
 export type DemoNotification = {
   id: string;
+  userId: string;
   title: string;
   event: string;
   path: string;
@@ -380,8 +405,9 @@ export type DemoSetting = {
 };
 
 export type DemoState = {
-  activeRole: AppRole;
-  activeSchoolId: string;
+  /** Increments for every generated id. */
+  sequence: number;
+  session: DemoSession | null;
   users: DemoUser[];
   schools: DemoSchool[];
   mentorAssignments: DemoMentorAssignment[];

@@ -1,13 +1,14 @@
+import { SchoolHome } from "@/components/demo/school";
 import Link from "next/link";
 import { Activity, CheckSquare, FileSpreadsheet, ListChecks, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusLabel } from "@/components/shared/status-label";
-import { LIFECYCLE_STAGES, PILLARS } from "@/lib/constants/pillars";
+import { IMPLEMENTATION_STAGES, PILLARS } from "@/lib/constants/pillars";
 import { createServerSupabaseClient } from "@/lib/database/server";
 import { getSessionContext } from "@/lib/auth/session";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 
 /**
  * C01 School home (Blueprint Section 8.1):
@@ -20,6 +21,7 @@ export default async function SchoolHomePage({
   params: Promise<{ schoolId: string }>;
 }) {
   const { schoolId } = await params;
+  if (isDemoMode()) return <SchoolHome schoolId={schoolId} />;
   const configured = isSupabaseConfigured();
   const session = configured ? await getSessionContext() : null;
   const memberRole =
@@ -130,15 +132,15 @@ export default async function SchoolHomePage({
         </CardHeader>
         <CardContent>
           <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {LIFECYCLE_STAGES.map((stage, idx) => (
+            {IMPLEMENTATION_STAGES.map((stage, idx) => (
               <li
-                key={stage}
+                key={stage.key}
                 className="flex items-center gap-2.5 rounded-md border border-border bg-surface-subtle/50 px-3 py-2 text-xs font-medium text-ink"
               >
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface border border-border text-[11px] font-semibold text-ink-muted">
                   {idx + 1}
                 </span>
-                <span className="truncate">{stage}</span>
+                <span className="truncate">{stage.name}</span>
               </li>
             ))}
           </ol>

@@ -1,3 +1,5 @@
+import { SchoolScorecard } from "@/components/demo/school";
+import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 
 export default async function SchoolScorecardPage({
@@ -6,6 +8,7 @@ export default async function SchoolScorecardPage({
   params: Promise<{ schoolId: string; period: string }>;
 }) {
   const { schoolId, period } = await params;
+  if (isDemoMode()) return <SchoolScorecard schoolId={schoolId} period={period} />;
   return (
     <PhaseModulePage
       title={`Quarterly scorecard (${period.toUpperCase()})`}

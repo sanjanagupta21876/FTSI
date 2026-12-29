@@ -1,0 +1,1154 @@
+import { can, type Capability } from "@/lib/auth/permissions";
+import { PILLARS, getSuggestedPillarLevel } from "@/lib/constants/pillars";
+import { ROLE_META, isInternalRole, type AppRole, type SchoolRole } from "@/lib/constants/roles";
+import { addWorkingDays, formatDisplayDate, formatPlainDate, parsePlainDate } from "@/lib/dates";
+import { findPersonalContact, isSafeEvidenceUrl } from "@/lib/privacy";
+import { quarterEnd, type Quarter } from "@/lib/programme-year";
+import { DEMO_TODAY, demoNow } from "./clock";
+import { ACTIVITY_CHECKS, ONBOARDING_ITEMS, SCORECARD_QUESTIONS, makePlanTargets } from "./seed/reference";
+import {
+  ACTIVITY_TYPES,
+  CURRENT_QUARTER,
+  activeMentorId,
+  approvedPlan,
+  canAccessSchool,
+  latestScorecard,
+  liveSnapshot,
+  schoolHolidays,
+  schoolMember,
+  sessionUser,
+  workingPlan,
+} from "./selectors";
+import type { DemoActivity, DemoAudit, DemoBlockedDate, DemoEvidenceItem, DemoSchool, DemoSession, DemoState } from "./types";
+
+/** A business rule refused the command. The message is written for the person using the screen. */
+export class RuleError extends Error {}
+
+const fail = (message: string): never => {
+  throw new RuleError(message);
+};
+
+export const addDays = (date: string, days: number) => {
+  const d = parsePlainDate(date);
+  d.setUTCDate(d.getUTCDate() + days);
+  return formatPlainDate(d);
+};
+
+/** Validated free text: trimmed, bounded and free of personal contact details. */
+function text(value: string, label: string, min = 3, max = 600): string {
+  const clean = value.trim();
+  if (clean.length < min) fail(min <= 1 ? `${label} is required.` : `${label} needs at least ${min} characters.`);
+  if (clean.length > max) fail(`${label} can have at most ${max} characters.`);
+  const found = findPersonalContact(clean);
+  if (found) fail(`${label} contains ${found === "email" ? "an email address" : "a phone number"}. Remove personal contact details.`);
+  return clean;
+}
+const optionalText = (value: string | undefined, label: string) => (value?.trim() ? text(value, label, 1) : "");
+
+function count(value: number, label: string, max = 10_000): number {
+  if (!Number.isInteger(value) || value < 0) fail(`${label} must be a whole number of 0 or more.`);
+  if (value > max) fail(`${label} cannot be more than ${max}.`);
+  return value;
+}
+
+function date(value: string, label: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || formatPlainDate(parsePlainDate(value)) !== value) fail(`${label} is not a valid date.`);
+  return value;
+}
+
+/** Everything a command needs: a private draft of the state and the person acting on it. */
+class Context {
+  readonly now = demoNow();
+  readonly role: AppRole;
+  readonly userId: string;
+  readonly actor: string;
+
+  constructor(
+    readonly state: DemoState,
+    readonly session: DemoSession,
+  ) {
+    this.role = session.role;
+    this.userId = session.userId;
+    this.actor = sessionUser(state, session)?.fullName ?? "";
+  }
+
+  id(prefix: string): string {
+    this.state.sequence += 1;
+    return `${prefix}-${this.state.sequence}`;
+  }
+
+  allow(capability: Capability): void {
+    if (!can(this.role, capability)) fail(`${ROLE_META[this.role].label} cannot do this.`);
+  }
+
+  /** Check role and school scope together. Unknown and out-of-scope schools look the same. */
+  school(capability: Capability, schoolId: string, options: { anyStatus?: boolean } = {}): DemoSchool {
+    this.allow(capability);
+    const school = this.state.schools.find((s) => s.id === schoolId);
+    if (!school || !canAccessSchool(this.state, this.session, schoolId)) return fail("School not found.");
+    if (!options.anyStatus && school.status !== "active")
+      fail(school.status === "paused" ? "This school is paused. Reactivate it before making changes." : "Activate the school first.");
+    return school;
+  }
+
+  log(schoolId: string | null, action: string, entity: string, summary: string): void {
+    this.state.auditLog.unshift({ id: this.id("log"), at: this.now, actorName: this.actor, schoolId, action, entity, summary });
+  }
+
+  notify(userId: string | undefined, title: string, event: string, path: string, priority: "normal" | "high" = "normal"): void {
+    if (!userId || userId === this.userId) return;
+    this.state.notifications.unshift({ id: this.id("nt"), userId, title, event, path, priority, readAt: null, createdAt: this.now });
+  }
+
+  notifyRole(schoolId: string, role: SchoolRole | "mentor", title: string, event: string, path: string, priority: "normal" | "high" = "normal"): void {
+    const userId = role === "mentor" ? activeMentorId(this.state, schoolId) : schoolMember(this.state, schoolId, role)?.id;
+    this.notify(userId, title, event, path, priority);
+  }
+
+  notifyInternal(role: "programme" | "ops", title: string, event: string, path: string): void {
+    for (const u of this.state.users.filter((x) => x.internalRoles.includes(role))) this.notify(u.id, title, event, path);
+  }
+
+  owner(schoolId: string, userId: string): string {
+    const user = this.state.users.find(
+      (u) => u.id === userId && u.memberships.some((m) => m.schoolId === schoolId && m.status === "active"),
+    );
+    return user?.id ?? fail("Choose an owner from this school's active team.");
+  }
+}
+
+function find<T extends { id: string }>(rows: T[], id: string, label: string): T {
+  return rows.find((r) => r.id === id) ?? fail(`${label} not found.`);
+}
+
+/** Setup items the system can verify for itself are never ticked by hand. */
+export const MANUAL_ONBOARDING = new Set(["agreement_signed", "launch_date_set", "policy_acknowledged"]);
+
+function syncOnboarding(ctx: Context, schoolId: string): void {
+  const { state } = ctx;
+  const school = state.schools.find((s) => s.id === schoolId);
+  if (!school || school.status !== "onboarding") return;
+  const facts: Record<string, boolean> = {
+    principal_assigned: !!schoolMember(state, schoolId, "principal"),
+    coordinator_assigned: !!schoolMember(state, schoolId, "coordinator"),
+    session_opened: !!school.sessionLabel && school.teacherCount > 0,
+    classes_added: school.classSections.length > 0,
+    mentor_assigned: state.mentorAssignments.some((a) => a.schoolId === schoolId && a.status === "active"),
+  };
+  for (const item of school.onboardingItems) {
+    const fact = facts[item.key];
+    if (fact === undefined || fact === (item.status === "completed")) continue;
+    item.status = fact ? "completed" : "pending";
+    item.completedAt = fact ? DEMO_TODAY : undefined;
+    item.completedBy = fact ? "Verified by the system" : undefined;
+  }
+}
+
+function recount(school: DemoSchool): void {
+  school.studentCount = school.classSections.reduce((sum, c) => sum + c.girlsCount + c.boysCount, 0);
+}
+
+function draftAudit(state: DemoState, schoolId: string): DemoAudit {
+  const audit = state.audits.find((a) => a.schoolId === schoolId) ?? fail("Start the readiness audit first.");
+  if (audit.status === "locked") fail("The baseline is locked and can no longer be changed.");
+  if (audit.status !== "draft") fail("The audit has been signed. Return it before making changes.");
+  return audit;
+}
+
+function leadsPillar(school: DemoSchool, userId: string, pillarNumber: number | null): boolean {
+  return school.pillarLeads.some((l) => l.userId === userId && l.pillarNumber === pillarNumber);
+}
+
+/** Coordinators act on every activity; pillar leads on their pillars; teachers on their own. */
+export function canWorkOnActivity(state: DemoState, session: DemoSession | null, activity: Pick<DemoActivity, "schoolId" | "teacherId" | "pillarNumber">): boolean {
+  if (!session || !can(session.role, "activity.create") || !canAccessSchool(state, session, activity.schoolId)) return false;
+  if (session.role === "coordinator" || activity.teacherId === session.userId) return true;
+  const school = state.schools.find((s) => s.id === activity.schoolId);
+  return session.role === "pillar_lead" && !!school && leadsPillar(school, session.userId, activity.pillarNumber);
+}
+
+export function blockedDateFor(state: DemoState, schoolId: string, on: string): DemoBlockedDate | undefined {
+  return state.blockedDates.find((b) => b.schoolId === schoolId && on >= b.startsOn && on <= b.endsOn);
+}
+
+/** Highest attendance an activity can report, from the aggregate class-section counts. */
+export function sectionTotals(school: DemoSchool, sections: string[]) {
+  const rows = school.classSections.filter((c) => sections.includes(`${c.grade}${c.section}`));
+  return {
+    girls: rows.reduce((sum, c) => sum + c.girlsCount, 0),
+    boys: rows.reduce((sum, c) => sum + c.boysCount, 0),
+  };
+}
+
+/** A quarter can be prepared once it has entered its final week. */
+export function canPrepareQuarter(school: DemoSchool, quarter: Quarter): boolean {
+  return addDays(quarterEnd(quarter, school.sessionStartsOn), -7) <= DEMO_TODAY;
+}
+
+export type ActivityInput = {
+  id?: string;
+  schoolId: string;
+  type: DemoActivity["type"];
+  title: string;
+  objective: string;
+  expectedOutcome: string;
+  plannedOn: string;
+  startTime: string;
+  venue: string;
+  teacherId: string;
+  supportLevel: DemoActivity["supportLevel"];
+  capsule?: 1 | 2;
+  sectionsCovered: string[];
+  linkedPillars: number[];
+  clashOverrideReason?: string;
+  checks: Array<{ key: string; isDone: boolean; notNeededReason?: string }>;
+  submit: boolean;
+};
+
+export type ReportInput = {
+  id: string;
+  conductedOn: string;
+  girls: number;
+  boys: number;
+  teachers: number;
+  guests: number;
+  outcomeText: string;
+  whatStudentsLearnt: string;
+  whatToChange: string;
+  rating: number;
+  quizAverage?: number;
+  quizRespondents?: number;
+};
+
+export type EvidenceInput = {
+  id?: string;
+  schoolId: string;
+  requirementId: string;
+  activityId?: string;
+  evidenceOn: string;
+  storage: DemoEvidenceItem["storage"];
+  url?: string;
+  hasStudentMedia: boolean;
+  consentConfirmed: boolean;
+};
+
+/**
+ * Every write in Demo Mode goes through one of these commands. Each checks the role, the school
+ * scope and the record's status before it changes anything, and returns what actually happened.
+ */
+export const commands = {
+  /* ------------------------------------------------ schools and setup */
+
+  createSchool(ctx: Context, input: { name: string; board: string; city: string; state: string; udiseCode: string; teacherCount: number }) {
+    ctx.allow("school.create");
+    const name = text(input.name, "School name", 3, 120);
+    const udiseCode = text(input.udiseCode, "School code", 4, 20).toUpperCase();
+    if (ctx.state.schools.some((s) => s.udiseCode.toUpperCase() === udiseCode)) fail("A school with this code is already registered.");
+    const id = ctx.id("sch");
+    ctx.state.schools.push({
+      id, name, udiseCode,
+      board: text(input.board, "Board", 2, 40), city: text(input.city, "City", 2, 60), state: text(input.state, "State", 2, 60),
+      status: "onboarding", registeredOn: DEMO_TODAY,
+      sessionLabel: "2026–27", sessionStartsOn: "2026-04-01", sessionEndsOn: "2027-03-31",
+      teacherCount: count(input.teacherCount, "Teacher count", 1000), studentCount: 0,
+      onboardingItems: ONBOARDING_ITEMS.map((item, i) => ({ id: `ob-${id}-${i + 1}`, schoolId: id, ...item, status: "pending" as const })),
+      classSections: [], clubChapters: [], pillarLeads: [],
+    });
+    syncOnboarding(ctx, id);
+    ctx.log(id, "school.created", "schools", `${name} registered.`);
+    ctx.notifyInternal("ops", `Set up ${name}`, "school_created", `/admin/schools/${id}`);
+    return `${name} registered. Complete its setup items to activate it.`;
+  },
+
+  updateSchool(ctx: Context, input: { schoolId: string; name: string; board: string; city: string; state: string; teacherCount: number }) {
+    const school = ctx.school("school.edit", input.schoolId, { anyStatus: true });
+    school.name = text(input.name, "School name", 3, 120);
+    school.board = text(input.board, "Board", 2, 40);
+    school.city = text(input.city, "City", 2, 60);
+    school.state = text(input.state, "State", 2, 60);
+    school.teacherCount = count(input.teacherCount, "Teacher count", 1000);
+    syncOnboarding(ctx, school.id);
+    ctx.log(school.id, "school.updated", "schools", "School details updated.");
+    return "School details saved.";
+  },
+
+  setAcademicSession(ctx: Context, input: { schoolId: string; startYear: number }) {
+    const school = ctx.school("school.onboard", input.schoolId, { anyStatus: true });
+    if (school.status !== "onboarding") fail("The session can only be changed while the school is being set up.");
+    if (![2026, 2027].includes(input.startYear)) fail("Choose the 2026–27 or 2027–28 session.");
+    school.sessionLabel = `${input.startYear}–${String(input.startYear + 1).slice(2)}`;
+    school.sessionStartsOn = `${input.startYear}-04-01`;
+    school.sessionEndsOn = `${input.startYear + 1}-03-31`;
+    syncOnboarding(ctx, school.id);
+    ctx.log(school.id, "session.updated", "academic_sessions", `Session ${school.sessionLabel} set.`);
+    return `Academic session ${school.sessionLabel} saved.`;
+  },
+
+  toggleOnboardingItem(ctx: Context, input: { schoolId: string; itemId: string }) {
+    const school = ctx.school("school.onboard", input.schoolId, { anyStatus: true });
+    if (school.status !== "onboarding") fail("Setup is already complete.");
+    const item = find(school.onboardingItems, input.itemId, "Setup item");
+    if (!MANUAL_ONBOARDING.has(item.key)) fail("This item completes by itself when the underlying record exists.");
+    const done = item.status !== "completed";
+    item.status = done ? "completed" : "pending";
+    item.completedBy = done ? ctx.actor : undefined;
+    item.completedAt = done ? DEMO_TODAY : undefined;
+    ctx.log(school.id, "onboarding.updated", "onboarding_items", `“${item.label}” marked ${item.status}.`);
+    return done ? "Setup item completed." : "Setup item reopened.";
+  },
+
+  activateSchool(ctx: Context, input: { schoolId: string }) {
+    const school = ctx.school("school.activate", input.schoolId, { anyStatus: true });
+    if (school.status !== "onboarding") fail("Only a school in onboarding can be activated.");
+    const open = school.onboardingItems.filter((i) => i.isMandatory && i.status !== "completed");
+    if (open.length) fail(`${open.length} mandatory setup ${open.length === 1 ? "item is" : "items are"} still open.`);
+    school.status = "active";
+    ctx.log(school.id, "school.activated", "schools", `${school.name} activated.`);
+    ctx.notifyRole(school.id, "coordinator", "Your school is active. Start the readiness audit.", "school_activated", `/school/${school.id}/audit`, "high");
+    ctx.notifyRole(school.id, "mentor", `${school.name} is active`, "school_activated", `/mentor/schools/${school.id}`);
+    return `${school.name} is now active.`;
+  },
+
+  setSchoolStatus(ctx: Context, input: { schoolId: string; status: "active" | "paused"; reason: string }) {
+    const school = ctx.school("school.edit", input.schoolId, { anyStatus: true });
+    if (!["active", "paused"].includes(school.status) || school.status === input.status) fail("This status change is not available.");
+    const reason = text(input.reason, "Reason", 5, 300);
+    school.status = input.status;
+    ctx.log(school.id, `school.${input.status}`, "schools", `Status changed to ${input.status}: ${reason}`);
+    return input.status === "paused" ? "School paused. Its records are now read-only." : "School reactivated.";
+  },
+
+  addClassSection(ctx: Context, input: { schoolId: string; grade: number; section: string; girls: number; boys: number }) {
+    const school = ctx.school(can(ctx.role, "team.manage") ? "team.manage" : "school.onboard", input.schoolId, { anyStatus: true });
+    if (!Number.isInteger(input.grade) || input.grade < 1 || input.grade > 12) fail("Grade must be between 1 and 12.");
+    const section = input.section.trim().toUpperCase();
+    if (!/^[A-Z]$/.test(section)) fail("Section must be a single letter.");
+    if (school.classSections.some((c) => c.grade === input.grade && c.section === section)) fail(`Grade ${input.grade}${section} already exists.`);
+    school.classSections.push({
+      id: ctx.id("cs"), schoolId: school.id, grade: input.grade, section,
+      girlsCount: count(input.girls, "Girls", 200), boysCount: count(input.boys, "Boys", 200),
+    });
+    school.classSections.sort((a, b) => a.grade - b.grade || a.section.localeCompare(b.section));
+    recount(school);
+    syncOnboarding(ctx, school.id);
+    ctx.log(school.id, "class_section.added", "class_sections", `Grade ${input.grade}${section} added.`);
+    return `Grade ${input.grade}${section} added.`;
+  },
+
+  removeClassSection(ctx: Context, input: { schoolId: string; id: string }) {
+    const school = ctx.school(can(ctx.role, "team.manage") ? "team.manage" : "school.onboard", input.schoolId, { anyStatus: true });
+    const row = find(school.classSections, input.id, "Class section");
+    const name = `${row.grade}${row.section}`;
+    if (ctx.state.activities.some((a) => a.schoolId === school.id && a.sectionsCovered.includes(name)))
+      fail(`Grade ${name} is used by an activity and must be kept.`);
+    school.classSections = school.classSections.filter((c) => c.id !== row.id);
+    recount(school);
+    syncOnboarding(ctx, school.id);
+    ctx.log(school.id, "class_section.removed", "class_sections", `Grade ${name} removed.`);
+    return `Grade ${name} removed.`;
+  },
+
+  setPillarLead(ctx: Context, input: { schoolId: string; pillarNumber: number; userId: string | null }) {
+    const school = ctx.school("team.manage", input.schoolId, { anyStatus: true });
+    const pillar = PILLARS.find((p) => p.number === input.pillarNumber) ?? fail("Pillar not found.");
+    const rest = school.pillarLeads.filter((l) => l.pillarNumber !== pillar.number);
+    if (input.userId) {
+      const userId = ctx.owner(school.id, input.userId);
+      if (rest.filter((l) => l.userId === userId).length >= 2) fail("One person can lead at most two pillars.");
+      rest.push({ schoolId: school.id, pillarNumber: pillar.number, userId });
+      ctx.notify(userId, `You now lead Pillar ${pillar.number}: ${pillar.name}`, "pillar_lead_set", `/school/${school.id}/pillars/${pillar.number}`);
+    }
+    school.pillarLeads = rest;
+    ctx.log(school.id, "pillar_lead.updated", "pillar_leads", `Pillar ${pillar.number} lead ${input.userId ? "assigned" : "removed"}.`);
+    return input.userId ? "Pillar lead saved." : "Pillar lead removed.";
+  },
+
+  addClub(ctx: Context, input: { schoolId: string; name: string; championId: string; meetingDay: string }) {
+    const school = ctx.school("team.manage", input.schoolId);
+    if (!["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].includes(input.meetingDay)) fail("Choose a meeting day.");
+    school.clubChapters.push({
+      id: ctx.id("cl"), schoolId: school.id, name: text(input.name, "Club name", 3, 80),
+      teacherChampionId: ctx.owner(school.id, input.championId), meetingDay: input.meetingDay,
+    });
+    ctx.log(school.id, "club.added", "club_chapters", `${input.name.trim()} added.`);
+    return "Club added.";
+  },
+
+  /* --------------------------------------------- people and mentors */
+
+  proposeMentor(ctx: Context, input: { schoolId: string; mentorId: string; startsOn: string; note: string }) {
+    const school = ctx.school("mentor.propose", input.schoolId, { anyStatus: true });
+    const mentor = ctx.state.users.find((u) => u.id === input.mentorId && u.isActive && u.internalRoles.includes("mentor")) ?? fail("Choose an active mentor.");
+    if (activeMentorId(ctx.state, school.id) === mentor.id) fail(`${mentor.fullName} already mentors this school.`);
+    if (ctx.state.mentorAssignments.some((a) => a.schoolId === school.id && a.status === "proposed")) fail("A proposal for this school is already waiting for a decision.");
+    if (date(input.startsOn, "Start date") < DEMO_TODAY || input.startsOn > school.sessionEndsOn) fail("The start date must fall between today and the end of the session.");
+    ctx.state.mentorAssignments.push({
+      id: ctx.id("ma"), schoolId: school.id, mentorId: mentor.id, startsOn: input.startsOn, endsOn: school.sessionEndsOn,
+      status: "proposed", handoverNote: optionalText(input.note, "Handover note"),
+    });
+    ctx.log(school.id, "mentor.proposed", "mentor_assignments", `${mentor.fullName} proposed as mentor.`);
+    ctx.notifyInternal("programme", `Mentor assignment proposed for ${school.name}`, "mentor_proposed", "/admin/mentors");
+    return "Proposal sent to the Programme Director.";
+  },
+
+  decideMentor(ctx: Context, input: { id: string; approve: boolean }) {
+    ctx.allow("mentor.decide");
+    const row = find(ctx.state.mentorAssignments, input.id, "Assignment");
+    if (row.status !== "proposed") fail("This proposal has already been decided.");
+    const mentor = find(ctx.state.users, row.mentorId, "Mentor");
+    if (!input.approve) {
+      row.status = "ended";
+      row.endsOn = DEMO_TODAY;
+      ctx.log(row.schoolId, "mentor.declined", "mentor_assignments", `Proposal for ${mentor.fullName} declined.`);
+      return "Proposal declined.";
+    }
+    for (const old of ctx.state.mentorAssignments.filter((a) => a.schoolId === row.schoolId && a.status === "active")) {
+      old.endsOn = addDays(row.startsOn, -1);
+      if (row.startsOn <= DEMO_TODAY) old.status = "ended";
+    }
+    row.status = "active";
+    row.approvedBy = ctx.actor;
+    syncOnboarding(ctx, row.schoolId);
+    ctx.log(row.schoolId, "mentor.approved", "mentor_assignments", `${mentor.fullName} approved as mentor from ${row.startsOn}.`);
+    ctx.notify(mentor.id, "You have a new assigned school", "mentor_approved", `/mentor/schools/${row.schoolId}`);
+    ctx.notifyInternal("ops", `Mentor approved: ${mentor.fullName}`, "mentor_approved", `/admin/schools/${row.schoolId}`);
+    return `${mentor.fullName} approved.`;
+  },
+
+  createInvitation(ctx: Context, input: { fullName: string; email: string; role: AppRole; schoolId: string | null }) {
+    ctx.allow("invitation.manage");
+    const internal = isInternalRole(input.role);
+    if (internal && ctx.role !== "admin") fail("Only the Platform Administrator can invite Merapath staff.");
+    const schoolId = internal ? null : input.schoolId;
+    if (!internal && !ctx.state.schools.some((s) => s.id === schoolId)) fail("Choose a school for this role.");
+    const email = input.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) fail("Enter a valid email address.");
+    if (ctx.state.users.some((u) => u.email === email)) fail("This person already has an account.");
+    if (ctx.state.invitations.some((i) => i.email === email && i.status === "pending")) fail("An invitation for this address is already pending.");
+    const fullName = text(input.fullName, "Full name", 3, 80);
+    if (["principal", "coordinator"].includes(input.role) && schoolId && schoolMember(ctx.state, schoolId, input.role))
+      fail(`This school already has an active ${ROLE_META[input.role].label}.`);
+    ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role: input.role, schoolId, expiresAt: addDays(DEMO_TODAY, 7), status: "pending", createdAt: DEMO_TODAY });
+    ctx.log(schoolId, "invitation.created", "invitations", `${ROLE_META[input.role].label} invitation created for ${fullName}.`);
+    return "Invitation recorded. Demo Mode does not send email.";
+  },
+
+  revokeInvitation(ctx: Context, input: { id: string }) {
+    ctx.allow("invitation.manage");
+    const row = find(ctx.state.invitations, input.id, "Invitation");
+    if (row.status !== "pending") fail("Only a pending invitation can be revoked.");
+    row.status = "revoked";
+    ctx.log(row.schoolId, "invitation.revoked", "invitations", `Invitation for ${row.fullName} revoked.`);
+    return "Invitation revoked.";
+  },
+
+  /** Stands in for the invited person opening their email link. Labelled as simulated in the UI. */
+  simulateAcceptance(ctx: Context, input: { id: string }) {
+    ctx.allow("invitation.manage");
+    const row = find(ctx.state.invitations, input.id, "Invitation");
+    if (row.status !== "pending") fail("Only a pending invitation can be accepted.");
+    if (["principal", "coordinator"].includes(row.role) && row.schoolId && schoolMember(ctx.state, row.schoolId, row.role))
+      fail(`This school already has an active ${ROLE_META[row.role].label}.`);
+    row.status = "accepted";
+    const id = ctx.id("u");
+    ctx.state.users.push({
+      id, fullName: row.fullName, email: row.email, phone: "", digestEnabled: true, isActive: true,
+      internalRoles: isInternalRole(row.role) ? [row.role] : [],
+      memberships: isInternalRole(row.role) || !row.schoolId ? [] : [{ id: ctx.id("m"), schoolId: row.schoolId, role: row.role, status: "active", startsOn: DEMO_TODAY, endsOn: null }],
+    });
+    if (row.schoolId) syncOnboarding(ctx, row.schoolId);
+    ctx.log(row.schoolId, "invitation.accepted", "invitations", `${row.fullName} joined (simulated acceptance).`);
+    return `Acceptance simulated. ${row.fullName} is now available as a demo account.`;
+  },
+
+  endMembership(ctx: Context, input: { userId: string; membershipId: string; reason: string }) {
+    ctx.allow("membership.end");
+    const user = find(ctx.state.users, input.userId, "Person");
+    const row = find(user.memberships, input.membershipId, "Membership");
+    if (row.status !== "active") fail("This membership has already ended.");
+    const reason = text(input.reason, "Reason", 5, 300);
+    const open = ctx.state.activities.filter((a) => a.schoolId === row.schoolId && a.teacherId === user.id && !["accepted", "cancelled"].includes(a.status)).length;
+    if (open) fail(`${user.fullName} still owns ${open} open ${open === 1 ? "activity" : "activities"}. Complete or cancel them first.`);
+    row.status = "ended";
+    row.endsOn = DEMO_TODAY;
+    const school = find(ctx.state.schools, row.schoolId, "School");
+    school.pillarLeads = school.pillarLeads.filter((l) => l.userId !== user.id);
+    syncOnboarding(ctx, school.id);
+    ctx.log(school.id, "membership.ended", "memberships", `${user.fullName}'s ${ROLE_META[row.role].label} access ended: ${reason}`);
+    return `${user.fullName}'s access has ended.`;
+  },
+
+  updateSetting(ctx: Context, input: { key: string; value: string }) {
+    ctx.allow("setting.update");
+    if (input.key !== "programme_version") fail("This rule is fixed in Release 1.");
+    const setting = ctx.state.settings.find((s) => s.key === input.key) ?? fail("Setting not found.");
+    const value = input.value.trim();
+    if (!/^\d{4}\.\d{1,2}$/.test(value)) fail("Use the format year.number, for example 2026.2.");
+    ctx.log(null, "setting.updated", "app_settings", `${setting.label}: ${setting.value} → ${value}`);
+    setting.value = value;
+    setting.updatedAt = DEMO_TODAY;
+    return "Setting saved.";
+  },
+
+  /* ------------------------------------------------ readiness audit */
+
+  startAudit(ctx: Context, input: { schoolId: string; visitOn: string }) {
+    const school = ctx.school("audit.edit", input.schoolId);
+    if (ctx.state.audits.some((a) => a.schoolId === school.id)) fail("This school already has a readiness audit for the session.");
+    ctx.state.audits.push({
+      id: ctx.id("aud"), schoolId: school.id, status: "draft", visitOn: date(input.visitOn, "Visit date"),
+      dueOn: addWorkingDays(input.visitOn, 10, schoolHolidays(ctx.state, school.id)), answers: [], pillarLevels: {}, gaps: [], surveys: [],
+    });
+    ctx.log(school.id, "audit.started", "audits", "Readiness audit started.");
+    return "Readiness audit started.";
+  },
+
+  /** Saves a group of answers together: if one is refused, none are saved. */
+  saveAuditAnswers(ctx: Context, input: { schoolId: string; answers: Array<{ questionId: string; answer: "yes" | "partly" | "no"; note: string }> }) {
+    const school = ctx.school("audit.edit", input.schoolId);
+    const audit = draftAudit(ctx.state, school.id);
+    if (!input.answers.length) fail("Choose at least one answer.");
+    for (const given of input.answers) {
+      const question = find(ctx.state.auditQuestions, given.questionId, "Question");
+      if (given.answer !== "yes" && !given.note.trim()) fail("Partly and No answers need a short note.");
+      const before = audit.answers.find((x) => x.questionId === question.id);
+      audit.answers = [...audit.answers.filter((x) => x.questionId !== question.id), { questionId: question.id, answer: given.answer, note: optionalText(given.note, "Note") }];
+      // A mentor's adjusted level stands until one of the pillar's answers actually changes.
+      if (before?.answer === given.answer && audit.pillarLevels[question.pillarNumber]) continue;
+      const own = new Set(ctx.state.auditQuestions.filter((q) => q.pillarNumber === question.pillarNumber).map((q) => q.id));
+      const all = audit.answers.filter((x) => own.has(x.questionId));
+      if (all.length === own.size) {
+        const suggestedLevel = getSuggestedPillarLevel(all.map((g) => g.answer));
+        audit.pillarLevels[question.pillarNumber] = { level: suggestedLevel, suggestedLevel };
+      }
+    }
+    ctx.log(school.id, "audit.answered", "audits", `Audit answers saved: ${audit.answers.length} of ${ctx.state.auditQuestions.length}.`);
+    return `Answers saved. ${audit.answers.length} of ${ctx.state.auditQuestions.length} answered.`;
+  },
+
+  setPillarLevel(ctx: Context, input: { schoolId: string; pillarNumber: number; level: 1 | 2 | 3 | 4 }) {
+    const school = ctx.school("audit.edit", input.schoolId);
+    if (ctx.role !== "mentor") fail("Only the mentor can adjust a suggested level.");
+    const row = draftAudit(ctx.state, school.id).pillarLevels[input.pillarNumber] ?? fail("Answer all three questions first.");
+    if (![1, 2, 3, 4].includes(input.level)) fail("Choose a level from 1 to 4.");
+    row.level = input.level;
+    ctx.log(school.id, "audit.level_set", "audits", `Pillar ${input.pillarNumber} set to level ${input.level} (suggested ${row.suggestedLevel}).`);
+    return `Pillar ${input.pillarNumber} set to level ${input.level}.`;
+  },
+
+  saveAuditSummary(ctx: Context, input: { schoolId: string; gaps: string[]; surveys: DemoAudit["surveys"] }) {
+    const school = ctx.school("audit.edit", input.schoolId);
+    const audit = draftAudit(ctx.state, school.id);
+    audit.gaps = input.gaps.filter((g) => g.trim()).slice(0, 3).map((g) => text(g, "Priority gap", 5, 200));
+    audit.surveys = input.surveys.map((s) => {
+      if (!(s.averageScore >= 0 && s.averageScore <= 100)) fail("Survey averages must be between 0 and 100.");
+      return { ...s, respondents: count(s.respondents, "Survey respondents") };
+    });
+    ctx.log(school.id, "audit.updated", "audits", "Priority gaps and survey totals saved.");
+    return "Gaps and survey totals saved.";
+  },
+
+  signAudit(ctx: Context, input: { schoolId: string }) {
+    const school = ctx.school("audit.sign", input.schoolId);
+    const audit = ctx.state.audits.find((a) => a.schoolId === school.id) ?? fail("Start the readiness audit first.");
+    if (audit.status === "locked") fail("The baseline is already locked.");
+    const open = ctx.state.auditQuestions.length - audit.answers.length;
+    if (open) fail(`${open} ${open === 1 ? "question is" : "questions are"} still unanswered.`);
+    if (!audit.gaps.length) fail("Record at least one priority gap before signing.");
+    if (audit.surveys.length < 3) fail("Enter the three survey totals before signing.");
+    if (ctx.role === "mentor") {
+      if (audit.signedByMentorAt) fail("You have already signed this audit.");
+      audit.signedByMentorName = ctx.actor;
+      audit.signedByMentorAt = ctx.now;
+      audit.status = "verified";
+    } else {
+      if (audit.signedByPrincipalAt) fail("You have already signed this audit.");
+      audit.signedByPrincipalName = ctx.actor;
+      audit.signedByPrincipalAt = ctx.now;
+      audit.status = "principal_signed";
+    }
+    delete audit.returnReason;
+    const other = ctx.role === "mentor" ? "principal" : "mentor";
+    if (audit.signedByMentorAt && audit.signedByPrincipalAt) {
+      audit.status = "locked";
+      audit.lockedAt = ctx.now;
+      ctx.log(school.id, "audit.locked", "audits", "Readiness baseline signed by both parties and locked.");
+      ctx.notifyRole(school.id, "coordinator", "The readiness baseline is locked. Start the annual plan.", "audit_locked", `/school/${school.id}/plan`, "high");
+      return "Signed. The baseline is now locked.";
+    }
+    ctx.log(school.id, "audit.signed", "audits", `Readiness audit signed by the ${ROLE_META[ctx.role].label}.`);
+    ctx.notifyRole(school.id, other, "Readiness audit is waiting for your signature", "audit_signed", `/school/${school.id}/audit`, "high");
+    return `Signed. The ${other === "mentor" ? "mentor" : "Principal"} still has to sign.`;
+  },
+
+  returnAudit(ctx: Context, input: { schoolId: string; reason: string }) {
+    const school = ctx.school("audit.sign", input.schoolId);
+    const audit = ctx.state.audits.find((a) => a.schoolId === school.id);
+    if (!audit || !["verified", "principal_signed"].includes(audit.status)) return fail("Only a signed audit that is not yet locked can be returned.");
+    audit.returnReason = text(input.reason, "Reason", 10, 400);
+    audit.status = "draft";
+    delete audit.signedByMentorAt;
+    delete audit.signedByMentorName;
+    delete audit.signedByPrincipalAt;
+    delete audit.signedByPrincipalName;
+    ctx.log(school.id, "audit.returned", "audits", "Readiness audit returned for correction.");
+    ctx.notifyRole(school.id, "coordinator", "Readiness audit returned for correction", "audit_returned", `/school/${school.id}/audit`, "high");
+    return "Audit returned. Earlier signatures were cleared.";
+  },
+
+  /* ---------------------------------------------------- annual plan */
+
+  startPlan(ctx: Context, input: { schoolId: string }) {
+    const school = ctx.school("plan.edit", input.schoolId);
+    if (ctx.state.audits.find((a) => a.schoolId === school.id)?.status !== "locked") fail("Lock the readiness baseline before planning.");
+    if (workingPlan(ctx.state, school.id)) fail("Finish the open plan version first.");
+    const approved = approvedPlan(ctx.state, school.id);
+    const version = Math.max(0, ...ctx.state.annualPlans.filter((p) => p.schoolId === school.id).map((p) => p.version)) + 1;
+    ctx.state.annualPlans.unshift({
+      id: ctx.id("plan"), schoolId: school.id, version, status: "draft",
+      goals: approved ? [...approved.goals] : [],
+      startsLaterPillars: approved ? { ...approved.startsLaterPillars } : {},
+      targets: approved ? structuredClone(approved.targets) : makePlanTargets(),
+    });
+    ctx.log(school.id, "plan.started", "annual_plans", `Annual plan version ${version} started.`);
+    return approved ? `Version ${version} started. Version ${approved.version} stays in force until the new one is approved.` : "Annual plan started.";
+  },
+
+  savePlan(ctx: Context, input: { schoolId: string; goals: string[]; targets: Record<string, number>; startsLater: Record<number, string>; submit: boolean }) {
+    const school = ctx.school("plan.edit", input.schoolId);
+    const plan = workingPlan(ctx.state, school.id) ?? fail("Start a plan version first.");
+    if (plan.status !== "draft") fail("This plan is with the Principal and cannot be edited.");
+    plan.goals = input.goals.filter((g) => g.trim()).slice(0, 3).map((g) => text(g, "Goal", 10, 240));
+    for (const target of plan.targets) {
+      const value = input.targets[target.key];
+      if (value !== undefined) target.agreedValue = count(value, target.label, target.unit === "%" ? 100 : 1000);
+    }
+    plan.startsLaterPillars = Object.fromEntries(
+      Object.entries(input.startsLater).filter(([, reason]) => reason.trim()).map(([n, reason]) => [n, text(reason, "Later-start reason", 5, 200)]),
+    );
+    if (!input.submit) {
+      ctx.log(school.id, "plan.saved", "annual_plans", `Annual plan version ${plan.version} saved.`);
+      return "Draft saved.";
+    }
+    if (!plan.goals.length) fail("Add at least one school goal before submitting.");
+    plan.status = "submitted";
+    plan.submittedAt = ctx.now;
+    delete plan.returnReason;
+    ctx.log(school.id, "plan.submitted", "annual_plans", `Annual plan version ${plan.version} submitted.`);
+    ctx.notifyRole(school.id, "principal", `Annual plan version ${plan.version} is waiting for your decision`, "plan_submitted", `/school/${school.id}/approvals`, "high");
+    return "Plan submitted to the Principal.";
+  },
+
+  decidePlan(ctx: Context, input: { id: string; approve: boolean; reason?: string }) {
+    const plan = find(ctx.state.annualPlans, input.id, "Plan");
+    const school = ctx.school("plan.decide", plan.schoolId);
+    if (plan.status !== "submitted") fail("This plan is not waiting for a decision.");
+    if (!input.approve) {
+      plan.returnReason = text(input.reason ?? "", "Reason", 10, 400);
+      plan.status = "draft";
+      ctx.log(school.id, "plan.returned", "annual_plans", `Annual plan version ${plan.version} returned.`);
+      ctx.notifyRole(school.id, "coordinator", `Annual plan version ${plan.version} was returned`, "plan_returned", `/school/${school.id}/plan`, "high");
+      return "Plan returned to the Coordinator.";
+    }
+    const previous = approvedPlan(ctx.state, school.id);
+    if (previous) previous.status = "superseded";
+    plan.status = "approved";
+    plan.decidedByName = ctx.actor;
+    plan.decidedAt = ctx.now;
+    ctx.log(school.id, "plan.approved", "annual_plans", `Annual plan version ${plan.version} approved.`);
+    ctx.notifyRole(school.id, "coordinator", `Annual plan version ${plan.version} approved`, "plan_approved", `/school/${school.id}/plan`);
+    ctx.notifyRole(school.id, "mentor", `${school.name}: annual plan approved`, "plan_approved", `/school/${school.id}/plan`);
+    return `Annual plan version ${plan.version} approved.`;
+  },
+
+  addBlockedDate(ctx: Context, input: { schoolId: string; startsOn: string; endsOn: string; kind: DemoBlockedDate["kind"]; label: string }) {
+    const school = ctx.school("calendar.block", input.schoolId);
+    if (date(input.endsOn, "End date") < date(input.startsOn, "Start date")) fail("The end date must be on or after the start date.");
+    if (input.startsOn < school.sessionStartsOn || input.endsOn > school.sessionEndsOn) fail(`Dates must fall inside the ${school.sessionLabel} session.`);
+    ctx.state.blockedDates.push({ id: ctx.id("bd"), schoolId: school.id, startsOn: input.startsOn, endsOn: input.endsOn, kind: input.kind, label: text(input.label, "Label", 3, 80) });
+    const clashes = ctx.state.activities.filter(
+      (a) => a.schoolId === school.id && ["submitted", "approved"].includes(a.status) && a.plannedOn >= input.startsOn && a.plannedOn <= input.endsOn,
+    ).length;
+    ctx.log(school.id, "calendar.blocked", "blocked_dates", `${input.label.trim()} blocked.`);
+    return clashes ? `Dates blocked. ${clashes} planned ${clashes === 1 ? "activity falls" : "activities fall"} inside this period.` : "Dates blocked.";
+  },
+
+  removeBlockedDate(ctx: Context, input: { id: string }) {
+    const row = find(ctx.state.blockedDates, input.id, "Blocked date");
+    ctx.school("calendar.block", row.schoolId);
+    ctx.state.blockedDates = ctx.state.blockedDates.filter((b) => b.id !== row.id);
+    ctx.log(row.schoolId, "calendar.unblocked", "blocked_dates", `${row.label} removed.`);
+    return "Blocked dates removed.";
+  },
+
+  /* ----------------------------------------------------- activities */
+
+  saveActivity(ctx: Context, input: ActivityInput) {
+    const school = ctx.school("activity.create", input.schoolId);
+    if (!approvedPlan(ctx.state, school.id)) fail("The Principal must approve the annual plan before activities are created.");
+    const existing = input.id ? find(ctx.state.activities, input.id, "Activity") : undefined;
+    if (existing && (existing.schoolId !== school.id || !canWorkOnActivity(ctx.state, ctx.session, existing))) fail("Activity not found.");
+    if (existing && existing.status !== "draft") fail("Only a draft can be edited.");
+
+    const pillarNumber = ACTIVITY_TYPES[input.type]?.pillars[0] ?? fail("Choose an activity type.");
+    if (ctx.role === "teacher" && input.teacherId !== ctx.userId) fail("Teachers can only create their own activities.");
+    if (ctx.role === "pillar_lead" && !leadsPillar(school, ctx.userId, pillarNumber)) fail("You can only create activities for the pillars you lead.");
+    if (input.type === "cyber_capsule" && !input.capsule) fail("Choose capsule 1 or capsule 2.");
+
+    const plannedOn = date(input.plannedOn, "Planned date");
+    if (plannedOn < DEMO_TODAY || plannedOn > school.sessionEndsOn) fail(`Choose a date from ${formatDisplayDate(DEMO_TODAY)} to ${formatDisplayDate(school.sessionEndsOn)}.`);
+    if (!/^\d{2}:\d{2}$/.test(input.startTime)) fail("Enter a start time.");
+    const clash = blockedDateFor(ctx.state, school.id, plannedOn);
+    const override = optionalText(input.clashOverrideReason, "Reason for using a blocked date");
+    if (clash && input.submit && override.length < 10) fail(`${formatDisplayDate(plannedOn)} is blocked for ${clash.label}. Choose another date or give a reason (at least 10 characters).`);
+
+    const known = new Set(school.classSections.map((c) => `${c.grade}${c.section}`));
+    if (input.sectionsCovered.some((s) => !known.has(s))) fail("Choose class sections from this school.");
+    if (input.submit && input.type !== "teacher_training" && !input.sectionsCovered.length) fail("Choose at least one class section.");
+
+    const checks = ACTIVITY_CHECKS.map((c) => {
+      const given = input.checks.find((x) => x.key === c.key);
+      const reason = optionalText(given?.notNeededReason, "Not-needed reason");
+      return { ...c, isDone: c.key !== "approval" && !!given?.isDone, ...(reason ? { notNeededReason: reason } : {}) };
+    });
+    const open = checks.filter((c) => c.key !== "approval" && !c.isDone && !c.notNeededReason);
+    if (input.submit && open.length) fail(`Complete the readiness check: ${open.map((c) => c.label.toLowerCase()).join("; ")}.`);
+
+    const fields = {
+      type: input.type,
+      pillarNumber,
+      linkedPillars: input.linkedPillars.filter((n) => n !== pillarNumber && PILLARS.some((p) => p.number === n)),
+      title: text(input.title, "Title", 5, 140),
+      objective: input.submit ? text(input.objective, "Objective", 10) : optionalText(input.objective, "Objective"),
+      expectedOutcome: input.submit ? text(input.expectedOutcome, "Expected outcome", 10) : optionalText(input.expectedOutcome, "Expected outcome"),
+      plannedOn,
+      startTime: input.startTime,
+      venue: text(input.venue, "Venue", 2, 100),
+      teacherId: ctx.owner(school.id, input.teacherId),
+      supportLevel: input.supportLevel,
+      capsule: input.type === "cyber_capsule" ? input.capsule : undefined,
+      sectionsCovered: input.type === "teacher_training" ? [] : input.sectionsCovered,
+      clashOverrideReason: clash && override ? override : undefined,
+      checks,
+      status: input.submit ? ("submitted" as const) : ("draft" as const),
+    };
+    const activity: DemoActivity = existing ?? { id: ctx.id("act"), schoolId: school.id, updates: [], ...fields };
+    if (existing) Object.assign(existing, fields);
+    else ctx.state.activities.push(activity);
+    if (input.submit) {
+      delete activity.returnReason;
+      ctx.log(school.id, "activity.submitted", "activities", `“${activity.title}” submitted for approval.`);
+      ctx.notifyRole(school.id, "principal", `Activity waiting for your decision: ${activity.title}`, "activity_submitted", `/school/${school.id}/activities/${activity.id}`);
+      return "Activity submitted to the Principal.";
+    }
+    ctx.log(school.id, existing ? "activity.updated" : "activity.created", "activities", `“${activity.title}” saved as draft.`);
+    return "Draft saved.";
+  },
+
+  decideActivity(ctx: Context, input: { id: string; approve: boolean; reason?: string }) {
+    const activity = find(ctx.state.activities, input.id, "Activity");
+    ctx.school("activity.decide", activity.schoolId);
+    if (activity.status !== "submitted") fail("This activity is not waiting for a decision.");
+    const path = `/school/${activity.schoolId}/activities/${activity.id}`;
+    if (!input.approve) {
+      activity.returnReason = text(input.reason ?? "", "Reason", 10, 400);
+      activity.status = "draft";
+      ctx.log(activity.schoolId, "activity.returned", "activities", `“${activity.title}” returned.`);
+      ctx.notify(activity.teacherId, `Activity returned: ${activity.title}`, "activity_returned", path, "high");
+      return "Activity returned to its owner.";
+    }
+    activity.status = activity.plannedOn <= DEMO_TODAY ? "report_due" : "approved";
+    activity.approvedByName = ctx.actor;
+    activity.approvedAt = ctx.now;
+    for (const c of activity.checks) if (c.key === "approval") c.isDone = true;
+    ctx.log(activity.schoolId, "activity.approved", "activities", `“${activity.title}” approved.`);
+    ctx.notify(activity.teacherId, `Activity approved: ${activity.title}`, "activity_approved", path);
+    return "Activity approved.";
+  },
+
+  cancelActivity(ctx: Context, input: { id: string; reason: string }) {
+    const activity = find(ctx.state.activities, input.id, "Activity");
+    const capability = ctx.role === "principal" ? "activity.decide" : "activity.create";
+    ctx.school(capability, activity.schoolId);
+    if (ctx.role !== "principal" && !canWorkOnActivity(ctx.state, ctx.session, activity)) fail("Activity not found.");
+    if (!["draft", "submitted", "approved", "report_due"].includes(activity.status) || activity.report) fail("An activity with a report cannot be cancelled.");
+    activity.cancelReason = text(input.reason, "Reason", 10, 400);
+    activity.status = "cancelled";
+    ctx.log(activity.schoolId, "activity.cancelled", "activities", `“${activity.title}” cancelled.`);
+    return "Activity cancelled.";
+  },
+
+  addActivityUpdate(ctx: Context, input: { id: string; text: string }) {
+    const activity = find(ctx.state.activities, input.id, "Activity");
+    ctx.school("activity.create", activity.schoolId);
+    if (!canWorkOnActivity(ctx.state, ctx.session, activity)) fail("Activity not found.");
+    if (!["approved", "report_due"].includes(activity.status)) fail("Updates can be added between approval and reporting.");
+    activity.updates.push({ id: ctx.id("upd"), at: ctx.now, byName: ctx.actor, text: text(input.text, "Update", 5, 400) });
+    ctx.log(activity.schoolId, "activity.progress", "activities", `Implementation update added to “${activity.title}”.`);
+    return "Update added.";
+  },
+
+  submitReport(ctx: Context, input: ReportInput) {
+    const activity = find(ctx.state.activities, input.id, "Activity");
+    const school = ctx.school("activity.create", activity.schoolId);
+    if (!canWorkOnActivity(ctx.state, ctx.session, activity)) fail("Activity not found.");
+    if (activity.status !== "report_due") fail(activity.status === "approved" ? "The report opens on the planned date." : "This activity is not waiting for a report.");
+    const conductedOn = date(input.conductedOn, "Conducted date");
+    if (conductedOn > DEMO_TODAY || conductedOn < school.sessionStartsOn) fail("The conducted date must fall in this session and cannot be in the future.");
+    const training = activity.type === "teacher_training";
+    const totals = sectionTotals(school, activity.sectionsCovered);
+    const girls = count(input.girls, "Girls");
+    const boys = count(input.boys, "Boys");
+    const teachers = count(input.teachers, "Teachers", school.teacherCount);
+    if (!training && girls + boys === 0) fail("Enter how many students attended.");
+    if (training && teachers === 0) fail("Enter how many teachers attended.");
+    if (girls > totals.girls || boys > totals.boys) fail(`Attendance cannot exceed the covered sections (${totals.girls} girls, ${totals.boys} boys).`);
+    if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) fail("Rate the activity from 1 to 5.");
+    const quiz = activity.type === "cyber_capsule";
+    if (quiz) {
+      if (input.quizAverage === undefined || !(input.quizAverage >= 0 && input.quizAverage <= 100)) fail("Enter the quiz average from 0 to 100.");
+      if (!input.quizRespondents || count(input.quizRespondents, "Quiz respondents") > girls + boys) fail("Quiz respondents must be between 1 and the number of students who attended.");
+    }
+    activity.report = {
+      id: activity.report?.id ?? ctx.id("rep"),
+      activityId: activity.id,
+      conductedOn, girls, boys, teachers,
+      guests: count(input.guests, "Guests", 500),
+      outcomeText: text(input.outcomeText, "Outcome", 10),
+      whatStudentsLearnt: text(input.whatStudentsLearnt, training ? "What teachers learnt" : "What students learnt", 10),
+      whatToChange: text(input.whatToChange, "What to change", 5),
+      rating: input.rating,
+      ...(quiz ? { quizAverage: input.quizAverage, quizRespondents: input.quizRespondents } : {}),
+      dueOn: activity.report?.dueOn ?? addWorkingDays(activity.plannedOn, 3, schoolHolidays(ctx.state, school.id)),
+      submittedAt: ctx.now,
+      status: "submitted",
+    };
+    activity.status = "report_submitted";
+    ctx.log(school.id, "report.submitted", "activity_reports", `Report submitted for “${activity.title}”.`);
+    ctx.notifyRole(school.id, "mentor", `Report submitted: ${activity.title}`, "report_submitted", "/mentor/reviews");
+    return "Report submitted for mentor review.";
+  },
+
+  reviewReport(ctx: Context, input: { id: string; accept: boolean; note: string }) {
+    const activity = find(ctx.state.activities, input.id, "Activity");
+    ctx.school("report.review", activity.schoolId);
+    if (activity.status !== "report_submitted" || !activity.report) return fail("This report is not waiting for review.");
+    const { report } = activity;
+    report.reviewNote = input.accept ? optionalText(input.note, "Feedback") : text(input.note, "Reason", 10);
+    report.reviewedByName = ctx.actor;
+    report.reviewedAt = ctx.now;
+    report.status = input.accept ? "accepted" : "returned";
+    activity.status = input.accept ? "accepted" : "report_due";
+    const outcome = input.accept ? "accepted" : "returned";
+    ctx.log(activity.schoolId, `report.${outcome}`, "activity_reports", `Report for “${activity.title}” ${outcome}.`);
+    ctx.notify(activity.teacherId, `Report ${outcome}: ${activity.title}`, `report_${outcome}`, `/school/${activity.schoolId}/activities/${activity.id}`, input.accept ? "normal" : "high");
+    return input.accept ? "Report accepted. It now counts towards the live scorecard." : "Report returned. The original due date still applies.";
+  },
+
+  /* ------------------------------------------------ evidence and lab */
+
+  saveEvidence(ctx: Context, input: EvidenceInput) {
+    const school = ctx.school("evidence.add", input.schoolId);
+    const requirement = find(ctx.state.evidenceRequirements, input.requirementId, "Checklist item");
+    if (ctx.role === "pillar_lead" && !leadsPillar(school, ctx.userId, requirement.pillarNumber)) fail("You can only add evidence for the pillars you lead.");
+    const existing = input.id ? find(ctx.state.evidenceItems, input.id, "Evidence") : undefined;
+    if (existing && existing.schoolId !== school.id) fail("Evidence not found.");
+    if (existing?.status === "accepted") fail("Accepted evidence cannot be changed.");
+    const evidenceOn = date(input.evidenceOn, "Evidence date");
+    if (evidenceOn > DEMO_TODAY || evidenceOn < school.sessionStartsOn) fail("The evidence date must fall in this session and cannot be in the future.");
+    const url = input.url?.trim() ?? "";
+    if (input.storage === "link" && !isSafeEvidenceUrl(url)) fail("Enter a complete https:// link to the school's own storage.");
+    if (input.hasStudentMedia && input.storage !== "link") fail("Student media must stay in the school's own storage and be referenced by a link.");
+    if (input.hasStudentMedia && !input.consentConfirmed) fail("Confirm that written parental consent is held for every student shown.");
+    const activity = input.activityId ? find(ctx.state.activities, input.activityId, "Activity") : undefined;
+    if (activity && activity.schoolId !== school.id) fail("Activity not found.");
+    const item: DemoEvidenceItem = {
+      id: existing?.id ?? ctx.id("ev"), schoolId: school.id, requirementId: requirement.id, title: requirement.label,
+      ...(activity ? { activityId: activity.id } : {}),
+      evidenceOn, storage: input.storage, ...(input.storage === "link" ? { url } : {}),
+      hasStudentMedia: input.hasStudentMedia, consentConfirmed: input.hasStudentMedia && input.consentConfirmed, status: "added",
+    };
+    if (existing) ctx.state.evidenceItems = ctx.state.evidenceItems.map((e) => (e.id === existing.id ? item : e));
+    else ctx.state.evidenceItems.push(item);
+    ctx.log(school.id, existing ? "evidence.corrected" : "evidence.added", "evidence_items", `Evidence ${existing ? "corrected" : "added"}: ${requirement.label}.`);
+    ctx.notifyRole(school.id, "mentor", `Evidence to review: ${requirement.label}`, "evidence_added", "/mentor/reviews");
+    return "Evidence sent for mentor review.";
+  },
+
+  reviewEvidence(ctx: Context, input: { id: string; accept: boolean; note: string }) {
+    const item = find(ctx.state.evidenceItems, input.id, "Evidence");
+    ctx.school("evidence.review", item.schoolId);
+    if (item.status !== "added") fail("This evidence is not waiting for review.");
+    item.reviewNote = input.accept ? optionalText(input.note, "Feedback") : text(input.note, "Reason", 10);
+    item.status = input.accept ? "accepted" : "returned";
+    item.reviewedByName = ctx.actor;
+    item.reviewedAt = ctx.now;
+    ctx.log(item.schoolId, `evidence.${item.status}`, "evidence_items", `Evidence ${item.status}: ${item.title}.`);
+    ctx.notifyRole(item.schoolId, "coordinator", `Evidence ${item.status}: ${item.title}`, `evidence_${item.status}`, `/school/${item.schoolId}/evidence`, input.accept ? "normal" : "high");
+    return `Evidence ${item.status}.`;
+  },
+
+  saveLabWeek(ctx: Context, input: { schoolId: string; weekStartsOn: string; timetabled: number; used: number }) {
+    const school = ctx.school("lab.log", input.schoolId);
+    const week = date(input.weekStartsOn, "Week");
+    if (parsePlainDate(week).getUTCDay() !== 1) fail("Choose a Monday as the start of the week.");
+    if (week > DEMO_TODAY || week < addDays(school.sessionStartsOn, -6)) fail("Choose a week in this session that has already started.");
+    const timetabled = count(input.timetabled, "Timetabled periods", 60);
+    const used = count(input.used, "Used periods", 60);
+    if (!timetabled) fail("Timetabled periods must be at least 1.");
+    if (used > timetabled) fail("Used periods cannot exceed timetabled periods.");
+    const existing = ctx.state.labLogs.find((l) => l.schoolId === school.id && l.weekStartsOn === week);
+    if (existing) Object.assign(existing, { timetabled, used });
+    else ctx.state.labLogs.push({ id: ctx.id("lab"), schoolId: school.id, weekStartsOn: week, timetabled, used });
+    ctx.log(school.id, "lab.logged", "lab_logs", `Lab use for the week of ${week}: ${used} of ${timetabled} periods.`);
+    return existing ? "Lab week updated." : "Lab week saved.";
+  },
+
+  /* ------------------------------------------------ mentor and follow-up */
+
+  logCheckIn(ctx: Context, input: { schoolId: string; heldOn: string; done: string; due: string; blocked: string; nextStep: string }) {
+    const school = ctx.school("checkin.log", input.schoolId);
+    if (date(input.heldOn, "Date") > DEMO_TODAY || input.heldOn < school.sessionStartsOn) fail("The check-in date must fall in this session and cannot be in the future.");
+    ctx.state.checkIns.unshift({
+      id: ctx.id("ci"), schoolId: school.id, mentorId: ctx.userId, heldOn: input.heldOn,
+      done: text(input.done, "What was done", 5), due: text(input.due, "What is due", 3),
+      blocked: text(input.blocked, "What is blocked", 3), nextStep: text(input.nextStep, "Next step", 5),
+    });
+    ctx.log(school.id, "check_in.logged", "check_ins", "Weekly check-in recorded.");
+    ctx.notifyRole(school.id, "coordinator", "Your mentor recorded this week's check-in", "check_in_logged", `/school/${school.id}/actions`);
+    return "Check-in recorded.";
+  },
+
+  planVisit(ctx: Context, input: { schoolId: string; plannedOn: string }) {
+    const school = ctx.school("visit.log", input.schoolId);
+    if (date(input.plannedOn, "Visit date") < DEMO_TODAY || input.plannedOn > school.sessionEndsOn) fail("Choose a date from today to the end of the session.");
+    const month = `${input.plannedOn.slice(0, 7)}-01`;
+    if (ctx.state.visits.some((v) => v.schoolId === school.id && v.month === month)) fail("A visit is already recorded for that month.");
+    ctx.state.visits.push({ id: ctx.id("vis"), schoolId: school.id, mentorId: ctx.userId, month, plannedOn: input.plannedOn, observation: "", status: "planned", pillarNotes: [] });
+    ctx.log(school.id, "visit.planned", "visits", `Monthly visit planned for ${input.plannedOn}.`);
+    ctx.notifyRole(school.id, "principal", `Mentor visit planned for ${formatDisplayDate(input.plannedOn)}`, "visit_planned", `/school/${school.id}/actions`);
+    return "Visit planned.";
+  },
+
+  recordVisit(ctx: Context, input: { id: string; heldOn: string; observation: string; pillarNotes: Array<{ pillarNumber: number; mainResult: string; helpNeeded: string }> }) {
+    const visit = find(ctx.state.visits, input.id, "Visit");
+    const school = ctx.school("visit.log", visit.schoolId);
+    if (visit.status !== "planned") fail("This visit has already been recorded.");
+    if (date(input.heldOn, "Visit date") > DEMO_TODAY || input.heldOn.slice(0, 7) !== visit.month.slice(0, 7)) fail("The visit date must fall in the planned month and cannot be in the future.");
+    const notes = input.pillarNotes.filter((n) => n.mainResult.trim());
+    if (!notes.length) fail("Record the result for at least one pillar.");
+    const inMonth = ctx.state.activities.filter((a) => a.schoolId === school.id && a.plannedOn.slice(0, 7) === visit.month.slice(0, 7) && !["draft", "submitted", "cancelled"].includes(a.status));
+    visit.heldOn = input.heldOn;
+    visit.observation = text(input.observation, "Overall observation", 10);
+    visit.pillarNotes = notes.map((n) => {
+      const own = inMonth.filter((a) => a.pillarNumber === n.pillarNumber);
+      return {
+        pillarNumber: n.pillarNumber,
+        plannedCount: own.length,
+        doneCount: own.filter((a) => a.report && a.report.status !== "returned").length,
+        mainResult: text(n.mainResult, "Main result", 5, 300),
+        helpNeeded: optionalText(n.helpNeeded, "Help needed"),
+      };
+    });
+    visit.status = "held";
+    ctx.log(school.id, "visit.recorded", "visits", "Monthly visit notes recorded.");
+    ctx.notifyRole(school.id, "principal", "Monthly visit notes are ready for your agreement", "visit_recorded", `/school/${school.id}/actions`, "high");
+    return "Visit notes sent to the Principal for agreement.";
+  },
+
+  agreeVisit(ctx: Context, input: { id: string }) {
+    const visit = find(ctx.state.visits, input.id, "Visit");
+    ctx.school("visit.agree", visit.schoolId);
+    if (visit.status !== "held") fail("These visit notes are not waiting for agreement.");
+    visit.status = "closed";
+    visit.principalAgreedByName = ctx.actor;
+    visit.principalAgreedAt = ctx.now;
+    ctx.log(visit.schoolId, "visit.agreed", "visits", "Monthly visit notes agreed.");
+    ctx.notify(visit.mentorId, "The Principal agreed your visit notes", "visit_agreed", `/mentor/schools/${visit.schoolId}`);
+    return "Visit notes agreed and closed.";
+  },
+
+  createAction(ctx: Context, input: { schoolId: string; title: string; ownerId: string; dueOn: string; pillarNumber?: number; sourceType: "audit" | "check_in" | "visit" | "scorecard" | "manual" }) {
+    const school = ctx.school("action.create", input.schoolId);
+    if (date(input.dueOn, "Due date") < DEMO_TODAY || input.dueOn > school.sessionEndsOn) fail("The due date must fall between today and the end of the session.");
+    const ownerId = ctx.owner(school.id, input.ownerId);
+    const title = text(input.title, "Action", 5, 200);
+    ctx.state.actions.unshift({ id: ctx.id("ac"), schoolId: school.id, sourceType: input.sourceType, title, ownerId, dueOn: input.dueOn, status: "open", ...(input.pillarNumber ? { pillarNumber: input.pillarNumber } : {}) });
+    ctx.log(school.id, "action.created", "actions", `Improvement action added: ${title}`);
+    ctx.notify(ownerId, `New improvement action: ${title}`, "action_created", `/school/${school.id}/actions`);
+    return "Improvement action added.";
+  },
+
+  completeAction(ctx: Context, input: { id: string }) {
+    const row = find(ctx.state.actions, input.id, "Action");
+    const school = ctx.state.schools.find((s) => s.id === row.schoolId);
+    if (!canAccessSchool(ctx.state, ctx.session, row.schoolId) || !(row.ownerId === ctx.userId || can(ctx.role, "action.create"))) fail("Only the owner, Coordinator, Principal or mentor can close this action.");
+    if (school?.status !== "active") fail("This school is not active.");
+    if (row.status !== "open") fail("This action is already closed.");
+    row.status = "done";
+    row.completedAt = ctx.now;
+    ctx.log(row.schoolId, "action.completed", "actions", `Action completed: ${row.title}`);
+    return "Action completed.";
+  },
+
+  createRecovery(ctx: Context, input: { schoolId: string; pillarNumber: number; cause: string; ownerId: string; dueOn: string; expectedResult: string }) {
+    const school = ctx.school("recovery.manage", input.schoolId);
+    if (ctx.state.recoveryPlans.some((r) => r.schoolId === school.id && r.pillarNumber === input.pillarNumber && r.status === "open")) fail("This pillar already has an open recovery plan.");
+    if (date(input.dueOn, "Due date") <= DEMO_TODAY || input.dueOn > addDays(DEMO_TODAY, 30)) fail("A recovery plan must finish within 30 days.");
+    ctx.state.recoveryPlans.unshift({
+      id: ctx.id("rp"), schoolId: school.id, pillarNumber: input.pillarNumber, quarter: CURRENT_QUARTER,
+      cause: text(input.cause, "Cause", 10, 400), ownerId: ctx.owner(school.id, input.ownerId), startsOn: DEMO_TODAY, dueOn: input.dueOn,
+      expectedResult: text(input.expectedResult, "Expected result", 10, 400), status: "open",
+    });
+    ctx.log(school.id, "recovery.created", "recovery_plans", `Recovery plan opened for Pillar ${input.pillarNumber}.`);
+    ctx.notifyRole(school.id, "principal", `Recovery plan opened for Pillar ${input.pillarNumber}`, "recovery_created", `/school/${school.id}/actions`);
+    return "Recovery plan opened.";
+  },
+
+  closeRecovery(ctx: Context, input: { id: string; status: "achieved" | "missed"; actualResult: string }) {
+    const row = find(ctx.state.recoveryPlans, input.id, "Recovery plan");
+    ctx.school("recovery.manage", row.schoolId);
+    if (row.status !== "open") fail("This recovery plan is already closed.");
+    row.actualResult = text(input.actualResult, "Actual result", 10, 400);
+    row.status = input.status;
+    ctx.log(row.schoolId, `recovery.${input.status}`, "recovery_plans", `Pillar ${row.pillarNumber} recovery plan closed as ${input.status}.`);
+    return "Recovery plan closed.";
+  },
+
+  /* ----------------------------------------------------- scorecards */
+
+  confirmIndicators(ctx: Context, input: { schoolId: string; certifiedTeachers: number; testedPrototypes: number }) {
+    const school = ctx.school("scorecard.prepare", input.schoolId);
+    const earlier = ctx.state.indicators.filter((i) => i.schoolId === school.id && i.quarter < CURRENT_QUARTER);
+    const certifiedTeachers = count(input.certifiedTeachers, "Certified teachers", school.teacherCount);
+    const testedPrototypes = count(input.testedPrototypes, "Tested prototypes", 500);
+    if (earlier.some((i) => i.certifiedTeachers > certifiedTeachers || i.testedPrototypes > testedPrototypes)) fail("Year-to-date counts cannot be lower than an earlier quarter.");
+    ctx.state.indicators = [
+      ...ctx.state.indicators.filter((i) => !(i.schoolId === school.id && i.quarter === CURRENT_QUARTER)),
+      { schoolId: school.id, quarter: CURRENT_QUARTER, certifiedTeachers, testedPrototypes, confirmedByName: ctx.actor },
+    ];
+    ctx.log(school.id, "indicators.confirmed", "indicators", `${CURRENT_QUARTER.toUpperCase()} counts confirmed.`);
+    return "Quarter counts confirmed.";
+  },
+
+  prepareScorecard(ctx: Context, input: { schoolId: string; period: Quarter }) {
+    const school = ctx.school("scorecard.prepare", input.schoolId);
+    if (!canPrepareQuarter(school, input.period)) fail("This quarter can be prepared from its final week.");
+    if (!approvedPlan(ctx.state, school.id)) fail("A scorecard needs an approved annual plan.");
+    if (!ctx.state.indicators.some((i) => i.schoolId === school.id && i.quarter === input.period)) fail("Confirm the quarter counts first.");
+    let row = latestScorecard(ctx.state, school.id, input.period);
+    if (row && row.status !== "draft") fail("This scorecard has already been prepared.");
+    if (!row) {
+      row = { id: ctx.id("sc"), schoolId: school.id, period: input.period, version: 1, status: "draft", answers: {} };
+      ctx.state.scorecards.push(row);
+    }
+    row.snapshot = { ...liveSnapshot(ctx.state, school.id, input.period), capturedAt: ctx.now };
+    row.preparedByName = ctx.actor;
+    row.status = "ready";
+    delete row.returnReason;
+    const label = input.period.toUpperCase();
+    ctx.log(school.id, "scorecard.prepared", "scorecards", `${label} scorecard version ${row.version} prepared and figures frozen.`);
+    for (const role of ["principal", "mentor"] as const) ctx.notifyRole(school.id, role, `${label} scorecard is ready for your signature`, "scorecard_ready", `/school/${school.id}/scorecards/${input.period}`, "high");
+    return "Scorecard prepared. Its figures are now frozen for sign-off.";
+  },
+
+  signScorecard(ctx: Context, input: { id: string; answers?: Record<string, string> }) {
+    const row = find(ctx.state.scorecards, input.id, "Scorecard");
+    const school = ctx.school("scorecard.sign", row.schoolId);
+    if (row.status !== "ready") fail("This scorecard is not waiting for signatures.");
+    if (ctx.role === "principal") {
+      if (row.principalSignedAt) fail("You have already signed this scorecard.");
+      row.answers = Object.fromEntries(SCORECARD_QUESTIONS.map((q, i) => [q.key, text(input.answers?.[q.key] ?? "", `Answer ${i + 1}`, 5, 500)]));
+      row.principalSignedByName = ctx.actor;
+      row.principalSignedAt = ctx.now;
+    } else {
+      if (row.mentorSignedAt) fail("You have already signed this scorecard.");
+      row.mentorSignedByName = ctx.actor;
+      row.mentorSignedAt = ctx.now;
+    }
+    const label = row.period.toUpperCase();
+    ctx.log(school.id, "scorecard.signed", "scorecards", `${label} scorecard signed by the ${ROLE_META[ctx.role].label}.`);
+    if (!row.principalSignedAt || !row.mentorSignedAt) return `Signed. The ${row.principalSignedAt ? "mentor" : "Principal"} still has to sign.`;
+    row.status = "signed";
+    ctx.notifyInternal("programme", `${school.name} ${label} scorecard is signed and ready for release`, "scorecard_ready", "/admin/scorecards");
+    return "Signed. The scorecard is ready for release by the Programme Director.";
+  },
+
+  returnScorecard(ctx: Context, input: { id: string; reason: string }) {
+    const row = find(ctx.state.scorecards, input.id, "Scorecard");
+    ctx.school("scorecard.sign", row.schoolId);
+    if (row.status !== "ready") fail("Only a scorecard waiting for signatures can be returned.");
+    row.returnReason = text(input.reason, "Reason", 10, 400);
+    row.status = "draft";
+    delete row.snapshot;
+    delete row.principalSignedAt;
+    delete row.principalSignedByName;
+    delete row.mentorSignedAt;
+    delete row.mentorSignedByName;
+    ctx.log(row.schoolId, "scorecard.returned", "scorecards", `${row.period.toUpperCase()} scorecard returned.`);
+    ctx.notifyRole(row.schoolId, "coordinator", `${row.period.toUpperCase()} scorecard was returned`, "scorecard_returned", `/school/${row.schoolId}/scorecards/${row.period}`, "high");
+    return "Scorecard returned to the Coordinator.";
+  },
+
+  releaseScorecard(ctx: Context, input: { id: string }) {
+    const row = find(ctx.state.scorecards, input.id, "Scorecard");
+    const school = ctx.school("scorecard.release", row.schoolId, { anyStatus: true });
+    if (row.status !== "signed") fail("Both signatures are needed before release.");
+    row.status = "released";
+    row.releasedByName = ctx.actor;
+    row.releasedAt = ctx.now;
+    const label = row.period.toUpperCase();
+    ctx.log(school.id, "scorecard.released", "scorecards", `${label} scorecard version ${row.version} released.`);
+    for (const role of ["principal", "coordinator", "mentor"] as const) ctx.notifyRole(school.id, role, `${label} scorecard released`, "scorecard_released", `/school/${school.id}/scorecards/${row.period}`);
+    return `${label} scorecard released to ${school.name}.`;
+  },
+
+  /** A released scorecard never changes. Corrections are a new version with a recorded reason. */
+  issueCorrection(ctx: Context, input: { id: string; reason: string }) {
+    const row = find(ctx.state.scorecards, input.id, "Scorecard");
+    const school = ctx.school("scorecard.release", row.schoolId, { anyStatus: true });
+    if (row.status !== "released" || latestScorecard(ctx.state, school.id, row.period)?.id !== row.id) fail("Only the latest released version can be corrected.");
+    const reason = text(input.reason, "Reason", 10, 400);
+    ctx.state.scorecards.push({ id: ctx.id("sc"), schoolId: school.id, period: row.period, version: row.version + 1, status: "draft", answers: { ...row.answers }, correctionReason: reason });
+    ctx.log(school.id, "scorecard.correction", "scorecards", `${row.period.toUpperCase()} version ${row.version + 1} opened: ${reason}`);
+    ctx.notifyRole(school.id, "coordinator", `Prepare the corrected ${row.period.toUpperCase()} scorecard`, "scorecard_correction", `/school/${school.id}/scorecards/${row.period}`, "high");
+    return `Version ${row.version + 1} opened for correction. Version ${row.version} is preserved.`;
+  },
+
+  /* -------------------------------------------------------- account */
+
+  updateProfile(ctx: Context, input: { fullName: string; phone: string; digestEnabled: boolean }) {
+    const user = find(ctx.state.users, ctx.userId, "Profile");
+    user.fullName = text(input.fullName, "Full name", 3, 80);
+    const phone = input.phone.trim();
+    if (phone && !/^\+?[\d\s-]{7,18}$/.test(phone)) fail("Enter a valid phone number or leave it blank.");
+    user.phone = phone;
+    user.digestEnabled = input.digestEnabled;
+    ctx.log(null, "profile.updated", "profiles", `${user.fullName} updated their profile.`);
+    return "Profile saved.";
+  },
+
+  markNotificationsRead(ctx: Context, input: { id?: string }) {
+    for (const n of ctx.state.notifications)
+      if (n.userId === ctx.userId && !n.readAt && (!input.id || n.id === input.id)) n.readAt = ctx.now;
+    return input.id ? "Marked as read." : "All notifications marked as read.";
+  },
+};
+
+export type CommandName = keyof typeof commands;
+export type CommandInput<K extends CommandName> = Parameters<(typeof commands)[K]>[1];
+export type Outcome = { ok: boolean; message: string };
+
+/** Run one command against a private copy. A refused command leaves the original state untouched. */
+export function execute<K extends CommandName>(state: DemoState, name: K, input: CommandInput<K>): { state: DemoState; outcome: Outcome } {
+  if (!state.session || !sessionUser(state, state.session)) return { state, outcome: { ok: false, message: "Choose a demo account first." } };
+  const draft = structuredClone(state);
+  try {
+    const run = commands[name] as (ctx: Context, input: CommandInput<K>) => string;
+    const message = run(new Context(draft, draft.session!), input);
+    return { state: draft, outcome: { ok: true, message } };
+  } catch (error) {
+    if (error instanceof RuleError) return { state, outcome: { ok: false, message: error.message } };
+    throw error;
+  }
+}
