@@ -42,3 +42,13 @@ export function quarterEnd(quarter: Quarter, sessionStartsOn: string): string {
 export function yearShare(quarter: Quarter): number {
   return (QUARTERS.indexOf(quarter) + 1) / 4;
 }
+
+/** Calendar year in which the April to March session containing `date` starts. */
+export function sessionStartYear(date: string): number {
+  return Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) < 4 ? 1 : 0);
+}
+
+/** For example 2026 gives "2026–27". */
+export function sessionLabel(startYear: number): string {
+  return `${startYear}–${String(startYear + 1).slice(2)}`;
+}

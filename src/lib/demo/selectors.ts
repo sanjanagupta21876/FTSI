@@ -11,6 +11,7 @@ import {
   calculatePillarProgress,
   type PillarProgress,
 } from "@/features/scorecards/pillar-progress";
+import { currentStage, stageName } from "@/features/schools/stages";
 import { IMPLEMENTATION_STAGES, PILLARS, type StageKey } from "@/lib/constants/pillars";
 import { ROLE_META, isInternalRole } from "@/lib/constants/roles";
 import { addWorkingDays, workingDaysLate } from "@/lib/dates";
@@ -450,7 +451,7 @@ export function schoolStages(state: DemoState, schoolId: string): StageProgress[
   const built = number(["lab_session", "pitch_workshop"]);
 
   const facts: Record<StageKey, { done: boolean; detail: string }> = {
-    register: { done: school?.status === "active", detail: `${complete}/${mandatory.length} setup items` },
+    register: { done: !!school && !["prospect", "onboarding"].includes(school.status), detail: `${complete}/${mandatory.length} setup items` },
     audit: { done: audit?.status === "locked", detail: audit ? (audit.status === "locked" ? "Baseline locked" : `${audit.answers.length}/18 answered`) : "Not started" },
     plan: { done: !!plan, detail: plan ? `Version ${plan.version} approved` : draftPlan ? `Version ${draftPlan.version} ${draftPlan.status}` : "Not started" },
     train: { done: trained > 0, detail: `${trained} accepted` },
@@ -459,7 +460,7 @@ export function schoolStages(state: DemoState, schoolId: string): StageProgress[
     build: { done: built > 0, detail: `${built} accepted` },
     assess: { done: released === 4, detail: `${released}/4 scorecards released` },
   };
-  const currentKey = IMPLEMENTATION_STAGES.find((s) => !facts[s.key].done)?.key;
+  const currentKey = currentStage((key) => facts[key].done)?.key;
   return IMPLEMENTATION_STAGES.map(({ key }) => ({
     key,
     status: facts[key].done ? "done" : key === currentKey ? "current" : "upcoming",
@@ -468,8 +469,8 @@ export function schoolStages(state: DemoState, schoolId: string): StageProgress[
 }
 
 export function currentStageName(state: DemoState, schoolId: string): string {
-  const current = schoolStages(state, schoolId).find((s) => s.status === "current");
-  return IMPLEMENTATION_STAGES.find((s) => s.key === current?.key)?.name ?? "Year complete";
+  const stages = schoolStages(state, schoolId);
+  return stageName((key) => stages.some((s) => s.key === key && s.status === "done"));
 }
 
 /* -------------------------------------------------------------- evidence */

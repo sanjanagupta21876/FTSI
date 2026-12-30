@@ -3,7 +3,7 @@
 import * as React from "react";
 import { ActionForm, Values } from "@/components/shared/kit";
 import { Button } from "@/components/ui/button";
-import type { Outcome } from "@/lib/outcome";
+import type { Reply } from "@/lib/outcome";
 import { cn } from "@/lib/utils";
 
 export type Step = {
@@ -20,7 +20,7 @@ export function StepForm({ steps, submitLabel, extra, draftKey, onSubmit, onDone
   /** Buttons shown on every step, such as Save draft. */
   extra?: React.ReactNode;
   draftKey?: string;
-  onSubmit: (values: Values, intent: string) => Outcome;
+  onSubmit: (values: Values, intent: string) => Reply;
   onDone?: () => void;
 }) {
   const [at, setAt] = React.useState(0);

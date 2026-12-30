@@ -42,6 +42,7 @@ Student media must remain in the school's own drive and be referenced via a veri
    - `supabase/migrations/202612280003_rls_and_security.sql`
    - `supabase/migrations/202612280004_workflow_functions.sql`
    - `supabase/migrations/202612280005_public_rpc_api.sql`
+   - `supabase/migrations/202612300006_live_schools_mentors_team.sql`
    - `supabase/seed/001_reference_data.sql`
    - `supabase/seed/002_toolkit_2026_2.sql`
 4. Run verification checks:
@@ -60,4 +61,7 @@ Student media must remain in the school's own drive and be referenced via a veri
 - `npm run lint` — ESLint check
 - `npm run test` — Run Vitest unit & business-rule tests
 - `npm run build` — Production build verification
+- `npx supabase start` — Local Supabase with the migrations and reference data (needs Docker)
+- `npx supabase test db` — Cross-school isolation and workflow tests
+- `npm run db:seed-test` — Two fictional schools and one person per role, for a local or test project only
 - `npm run db:types` — Regenerate Supabase TypeScript schema types

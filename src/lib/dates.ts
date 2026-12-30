@@ -27,6 +27,11 @@ export function formatPlainDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Today's date in India, as YYYY-MM-DD. The server clock runs in UTC. */
+export function todayInIndia(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: DISPLAY_TIMEZONE }).format(now);
+}
+
 export function isHoliday(dateStr: string, holidays: HolidayBlock[]): boolean {
   return holidays.some((h) => dateStr >= h.startsOn && dateStr <= h.endsOn);
 }

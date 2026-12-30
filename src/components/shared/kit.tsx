@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/input";
-import type { Outcome } from "@/lib/outcome";
+import { settle, type Outcome, type Reply } from "@/lib/outcome";
 import type { ProgressBand } from "@/features/scorecards/pillar-progress";
 import { formatDisplayDate } from "@/lib/dates";
 import { clearDraft, fillForm, readDraft, saveDraft } from "@/lib/form-draft";
@@ -111,7 +111,7 @@ export function ActionForm({
   onEnter,
   children,
 }: {
-  onSubmit: (values: Values, intent: string) => Outcome;
+  onSubmit: (values: Values, intent: string) => Reply;
   onDone?: () => void;
   submitLabel: string;
   submitVariant?: ButtonProps["variant"];
@@ -126,6 +126,7 @@ export function ActionForm({
   children?: React.ReactNode;
 }) {
   const [error, setError] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState(false);
   const form = React.useRef<HTMLFormElement>(null);
   React.useEffect(() => {
     const draft = draftKey && readDraft(draftKey);
@@ -135,6 +136,7 @@ export function ActionForm({
     <form
       ref={form}
       noValidate
+      aria-busy={pending}
       className="space-y-4"
       onChange={(event) => draftKey && saveDraft(draftKey, new FormData(event.currentTarget))}
       onKeyDown={(event) => {
@@ -144,15 +146,19 @@ export function ActionForm({
       }}
       onSubmit={(event) => {
         event.preventDefault();
+        if (pending) return;
         const submitter = (event.nativeEvent as SubmitEvent).submitter;
         const intent = submitter instanceof HTMLButtonElement ? submitter.value : "";
-        const outcome = onSubmit(new Values(new FormData(event.currentTarget)), intent);
-        setError(outcome.ok ? null : outcome.message);
-        if (outcome.ok) {
-          if (draftKey) clearDraft(draftKey);
-          announce(outcome);
-          onDone?.();
-        }
+        setPending(true);
+        settle(onSubmit(new Values(new FormData(event.currentTarget)), intent), (outcome) => {
+          setPending(false);
+          setError(outcome.ok ? null : outcome.message);
+          if (outcome.ok) {
+            if (draftKey) clearDraft(draftKey);
+            announce(outcome);
+            onDone?.();
+          }
+        });
       }}
     >
       {children}
@@ -165,8 +171,8 @@ export function ActionForm({
       {footer ?? (
         <div className="flex flex-wrap justify-end gap-2">
           {extra}
-          <Button type="submit" variant={submitVariant} value="submit">
-            {submitLabel}
+          <Button type="submit" variant={submitVariant} value="submit" disabled={pending}>
+            {pending ? "Saving…" : submitLabel}
           </Button>
         </div>
       )}
@@ -190,7 +196,7 @@ export function ReasonButton({
   fieldLabel?: string;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
-  onSubmit: (reason: string) => Outcome;
+  onSubmit: (reason: string) => Reply;
 }) {
   return (
     <Modal title={title} description={description} trigger={<Button variant={variant} size={size}>{label}</Button>}>
@@ -205,14 +211,34 @@ export function ReasonButton({
   );
 }
 
+/** Button that runs one action and shows its result. It cannot be pressed twice while it is working. */
+export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<ButtonProps, "onClick"> & { onAction: () => Reply; onDone?: () => void }) {
+  const [pending, setPending] = React.useState(false);
+  return (
+    <Button
+      {...props}
+      disabled={disabled || pending}
+      aria-busy={pending}
+      onClick={() => {
+        setPending(true);
+        settle(onAction(), (outcome) => {
+          setPending(false);
+          announce(outcome);
+          onDone?.();
+        });
+      }}
+    />
+  );
+}
+
 /** Button that asks before it removes something. */
-export function ConfirmButton({ label, title, description, onConfirm }: { label: string; title: string; description?: string; onConfirm: () => Outcome }) {
+export function ConfirmButton({ label, title, description, onConfirm }: { label: string; title: string; description?: string; onConfirm: () => Reply }) {
   return (
     <Modal title={title} description={description} trigger={<Button variant="ghost" size="sm" aria-label={title.replace(/\?$/, "")}>{label}</Button>}>
       {(close) => (
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={close}>Keep it</Button>
-          <Button variant="destructive" onClick={() => { announce(onConfirm()); close(); }}>{label}</Button>
+          <ActionButton variant="destructive" onAction={onConfirm} onDone={close}>{label}</ActionButton>
         </div>
       )}
     </Modal>

@@ -549,8 +549,29 @@ export interface Database {
         }
       >;
     };
-    Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Views: {
+      school_stage_facts: {
+        Row: { school_id: string } & Record<"register" | "audit" | "plan" | "train" | "engage" | "connect" | "build" | "assess", boolean>;
+        Relationships: [];
+      };
+    };
+    Functions: {
+      rpc_register_school: { Args: { p_id: string; p_name: string; p_board: string; p_city: string; p_state: string; p_udise_code: string; p_teacher_count: number }; Returns: Database["public"]["Tables"]["schools"]["Row"] };
+      rpc_update_school: { Args: { p_school_id: string; p_name: string; p_board: string; p_city: string; p_state: string; p_teacher_count: number }; Returns: Database["public"]["Tables"]["schools"]["Row"] };
+      rpc_activate_school: { Args: { p_school_id: string }; Returns: Database["public"]["Tables"]["schools"]["Row"] };
+      rpc_set_school_status: { Args: { p_school_id: string; p_status: string; p_reason: string }; Returns: Database["public"]["Tables"]["schools"]["Row"] };
+      rpc_set_academic_session: { Args: { p_school_id: string; p_start_year: number }; Returns: Database["public"]["Tables"]["academic_sessions"]["Row"] };
+      rpc_set_onboarding_item: { Args: { p_item_id: string; p_done: boolean }; Returns: Database["public"]["Tables"]["onboarding_items"]["Row"] };
+      rpc_add_class_section: { Args: { p_school_id: string; p_grade: number; p_section: string; p_girls: number; p_boys: number }; Returns: Database["public"]["Tables"]["class_sections"]["Row"] };
+      rpc_remove_class_section: { Args: { p_school_id: string; p_id: string }; Returns: Database["public"]["Tables"]["class_sections"]["Row"] };
+      rpc_set_pillar_lead: { Args: { p_school_id: string; p_pillar_number: number; p_user_id?: string }; Returns: undefined };
+      rpc_save_club: { Args: { p_school_id: string; p_id: string | null; p_name: string; p_champion_id: string; p_meeting_day: string }; Returns: Database["public"]["Tables"]["club_chapters"]["Row"] };
+      rpc_propose_mentor: { Args: { p_school_id: string; p_mentor_id: string; p_starts_on: string; p_note?: string }; Returns: Database["public"]["Tables"]["mentor_assignments"]["Row"] };
+      rpc_decide_mentor: { Args: { p_id: string; p_approve: boolean }; Returns: Database["public"]["Tables"]["mentor_assignments"]["Row"] };
+      rpc_update_my_profile: { Args: { p_full_name: string; p_phone: string | null; p_digest_enabled: boolean }; Returns: Database["public"]["Tables"]["profiles"]["Row"] };
+      rpc_mark_notification_read: { Args: { p_notification_id: string }; Returns: Database["public"]["Tables"]["notifications"]["Row"] };
+      rpc_get_shared_settings: { Args: Record<string, never>; Returns: Json };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

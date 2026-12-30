@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "db:seed-test": "node --env-file=.env.local scripts/seed-test-project.mjs",
     "db:types": "supabase gen types typescript --local > src/lib/database/database.types.ts",
     "check": "npm run typecheck && npm run lint && npm run test"
   },

@@ -1,0 +1,19 @@
+{
+  // Local Supabase for development and tests: npx supabase start
+  // Only settings that differ from the defaults are listed.
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "ftsi",
+  "db": {
+    "major_version": 17,
+    "seed": { "sql_paths": ["./seed/*.sql"] }
+  },
+  "auth": {
+    "site_url": "http://localhost:3000",
+    "additional_redirect_urls": ["http://localhost:3000/**"],
+    // Accounts come from an invitation, never from an open sign-up.
+    "enable_signup": false,
+    "minimum_password_length": 12,
+    // Merapath roles and mentors must use an authenticator app.
+    "mfa": { "totp": { "enroll_enabled": true, "verify_enabled": true } }
+  }
+}

@@ -22,8 +22,7 @@ export async function markNotificationReadAction(
     return fail("UNEXPECTED", "Database connection is not configured yet.");
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase as any).rpc("rpc_mark_notification_read", {
+  const { error } = await supabase.rpc("rpc_mark_notification_read", {
     p_notification_id: parsed.data.notificationId,
   });
 

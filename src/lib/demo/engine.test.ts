@@ -139,3 +139,27 @@ describe("scorecards", () => {
 it("blocks activation until setup is complete", () => {
   expect(demo().do(as.ops, "activateSchool", { schoolId: "sch-deccan" }).ok).toBe(false);
 });
+
+describe("team and classes", () => {
+  const club = { schoolId: H, name: "Robotics Club", championId: "u-h-teacher", meetingDay: "Friday" };
+
+  it("adds a club, then edits the same one", () => {
+    const d = demo();
+    const clubs = () => d.state.schools.find((s) => s.id === H)!.clubChapters;
+    const before = clubs().length;
+    expect(d.do(as.coordinator, "saveClub", { ...club, id: null }).ok).toBe(true);
+    const id = clubs().find((c) => c.name === club.name)!.id;
+    expect(d.do(as.coordinator, "saveClub", { ...club, id, meetingDay: "Monday" }).message).toBe("Club saved.");
+    expect(clubs()).toHaveLength(before + 1);
+    expect(clubs().find((c) => c.id === id)?.meetingDay).toBe("Monday");
+  });
+
+  it("is read-only while the school is paused, for every role", () => {
+    const d = demo();
+    d.do(as.ops, "setSchoolStatus", { schoolId: H, status: "paused", reason: "Building repairs" });
+    expect(d.do(as.coordinator, "addClassSection", { schoolId: H, grade: 5, section: "Z", girls: 1, boys: 1 }).message).toContain("paused");
+    expect(d.do(as.coordinator, "saveClub", { ...club, id: null }).ok).toBe(false);
+    expect(d.do(as.coordinator, "setPillarLead", { schoolId: H, pillarNumber: 1, userId: null }).ok).toBe(false);
+    expect(d.do(as.ops, "addClassSection", { schoolId: H, grade: 5, section: "Z", girls: 1, boys: 1 }).ok).toBe(false);
+  });
+});
