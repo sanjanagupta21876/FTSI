@@ -1,5 +1,10 @@
 /** What a command or server action reports back to the screen. */
-export type Outcome = { ok: boolean; message: string };
+export type Outcome = {
+  ok: boolean;
+  message: string;
+  /** Private links to hand over by another way, when an email could not be sent. */
+  links?: Array<{ name: string; url: string }>;
+};
 
 /** Demo commands answer at once. Server actions answer later. Screens accept both. */
 export type Reply = Outcome | Promise<Outcome>;

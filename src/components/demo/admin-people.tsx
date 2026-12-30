@@ -10,97 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { Table, Td } from "@/components/ui/table";
-import { Tabs } from "@/components/ui/tabs";
 import { can } from "@/lib/auth/permissions";
-import { ALL_ROLES, ROLE_META, SCHOOL_ROLES, isInternalRole, type AppRole } from "@/lib/constants/roles";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/dates";
 import { QUARTER_LABELS } from "@/lib/programme-year";
-import { ActionButton, ActionForm, ConfirmButton, Field, Muted, ReasonButton, Section, score } from "@/components/shared/kit";
+import { ActionButton, ActionForm, Field, Muted, ReasonButton, Section, score } from "@/components/shared/kit";
 import { useWorkspace } from "@/components/workspace/context";
-
-function InvitePerson() {
-  const { state, session, run } = useWorkspace();
-  const roles = session.role === "admin" ? ALL_ROLES : SCHOOL_ROLES;
-  const [role, setRole] = React.useState<AppRole>("teacher");
-  return (
-    <Modal title="Invite a person" description="Demo Mode records the invitation but does not send email." trigger={<Button size="sm">Invite person</Button>}>
-      {(close) => (
-        <ActionForm submitLabel="Record invitation" onDone={close} onSubmit={(v) => run("createInvitation", { fullName: v.text("fullName"), email: v.text("email"), role, schoolId: isInternalRole(role) ? null : v.text("schoolId") })}>
-          <Field label="Full name"><Input name="fullName" autoComplete="off" /></Field>
-          <Field label="Email" hint="Use a fictional address ending in .example for demonstrations."><Input name="email" type="email" autoComplete="off" /></Field>
-          <Field label="Role"><Select value={role} onChange={(e) => setRole(roles.find((r) => r === e.target.value) ?? "teacher")}>{roles.map((r) => <option key={r} value={r}>{ROLE_META[r].label}</option>)}</Select></Field>
-          {!isInternalRole(role) && <Field label="School"><Select name="schoolId">{state.schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>}
-        </ActionForm>
-      )}
-    </Modal>
-  );
-}
-
-export function AdminUsers() {
-  const { state, run } = useWorkspace();
-  const [query, setQuery] = React.useState("");
-  const school = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "Merapath";
-  const people = state.users
-    .flatMap((u) => [
-      ...u.internalRoles.map((role) => ({ key: `${u.id}-${role}`, u, role: role as AppRole, scope: "Merapath", m: null })),
-      ...u.memberships.map((m) => ({ key: m.id, u, role: m.role as AppRole, scope: school(m.schoolId), m })),
-    ])
-    .filter((p) => `${p.u.fullName} ${p.u.email} ${ROLE_META[p.role].label} ${p.scope}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const pending = state.invitations.filter((i) => i.status === "pending").length;
-  return (
-    <div className="space-y-6">
-      <PageHeader title="People and invitations" description="Staff access across Merapath and schools. Students never have accounts." actions={<InvitePerson />} />
-      <Tabs
-        label="People and invitations"
-        items={[
-          {
-            value: "people", label: "People",
-            content: (
-              <div className="space-y-4">
-                <Input aria-label="Search people" placeholder="Search by name, role or school" value={query} onChange={(e) => setQuery(e.target.value)} className="sm:max-w-sm" />
-                <Section title={`${people.length} access records`} flush>
-                  <Table caption="People" empty="Nobody matches this search." head={["Name", "Role", "Workspace", "Status", { label: "Action", right: true }]}>
-                    {people.map(({ key, u, role, scope, m }) => (
-                      <tr key={key}>
-                        <Td><p className="font-medium text-ink">{u.fullName}</p><p className="text-xs">{u.email}</p></Td>
-                        <Td>{ROLE_META[role].label}</Td><Td>{scope}</Td><Td><StatusLabel status={m?.status ?? "active"} /></Td>
-                        <Td right>{m?.status === "active" && <ReasonButton label="End access" title={`End access for ${u.fullName}?`} description="The person loses access to this school immediately. Their past records are kept." variant="ghost" onSubmit={(reason) => run("endMembership", { userId: u.id, membershipId: m.id, reason })} />}</Td>
-                      </tr>
-                    ))}
-                  </Table>
-                </Section>
-              </div>
-            ),
-          },
-          {
-            value: "invitations", label: "Invitations", count: pending,
-            content: (
-              <Section title="Invitations" description="In live use the invited person opens a single-use link. Here, acceptance is simulated so the next step can be shown." flush>
-                <Table caption="Invitations" empty="No invitations." head={["Person", "Role", "Workspace", "Expires", "Status", { label: "Action", right: true }]}>
-                  {state.invitations.map((i) => (
-                    <tr key={i.id}>
-                      <Td><p className="font-medium text-ink">{i.fullName}</p><p className="text-xs">{i.email}</p></Td>
-                      <Td>{ROLE_META[i.role].label}</Td><Td>{school(i.schoolId)}</Td><Td>{formatDisplayDate(i.expiresAt)}</Td>
-                      <Td><StatusLabel status={i.status} /></Td>
-                      <Td right>
-                        {i.status === "pending" && (
-                          <div className="flex flex-wrap justify-end gap-2">
-                            <ConfirmButton label="Revoke" title={`Revoke the invitation for ${i.fullName}?`} description="The person can no longer join with it." onConfirm={() => run("revokeInvitation", { id: i.id })} />
-                            <ActionButton size="sm" variant="secondary" onAction={() => run("simulateAcceptance", { id: i.id })}>Simulate acceptance</ActionButton>
-                          </div>
-                        )}
-                      </Td>
-                    </tr>
-                  ))}
-                </Table>
-              </Section>
-            ),
-          },
-        ]}
-      />
-    </div>
-  );
-}
 
 export function AdminScorecards() {
   const { state, session, run } = useWorkspace();

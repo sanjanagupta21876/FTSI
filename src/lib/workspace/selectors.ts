@@ -688,7 +688,7 @@ export function officeTasks(state: WorkspaceState, role: ActingAs["role"]): Task
   if (role === "admin" || role === "ops") {
     for (const r of state.registrations.filter((x) => x.status === "new"))
       tasks.push({ id: r.id, title: `Contact ${r.schoolName}`, detail: `Registered from ${r.city}`, href: `/admin/registrations/${r.id}`, action: "Open" });
-    const pending = state.invitations.filter((i) => i.status === "pending");
+    const pending = state.invitations.filter((i) => ["prepared", "pending", "expired"].includes(i.status));
     if (pending.length) tasks.push({ id: "invitations", title: `Follow up ${count(pending.length, "invitation")}`, detail: pending.map((i) => i.fullName).join(", "), href: "/admin/users", action: "Open" });
   }
   return tasks;

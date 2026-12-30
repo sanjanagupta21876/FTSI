@@ -17,9 +17,11 @@ type VerifiedFactor = {
 export function MfaForm({
   factors,
   supabaseConfigured,
+  next,
 }: {
   factors: VerifiedFactor[];
   supabaseConfigured: boolean;
+  next?: string;
 }) {
   const router = useRouter();
   const [selectedFactorId, setSelectedFactorId] = React.useState(factors[0]?.id ?? "");
@@ -61,7 +63,7 @@ export function MfaForm({
       return;
     }
     setSubmitting(true);
-    const res = await verifyMfaCodeAction({ factorId: selectedFactorId, code });
+    const res = await verifyMfaCodeAction({ factorId: selectedFactorId, code, next });
     setSubmitting(false);
     if (!res.ok) {
       setError(res.message);
@@ -79,7 +81,7 @@ export function MfaForm({
         </div>
         <h2 className="text-lg font-semibold text-ink">Two-step verification</h2>
         <p className="text-sm text-ink-muted">
-          Required for Admin, Programme Director, Operations and FTSI Mentor accounts (Blueprint Section 6.1).
+          FTSI staff and mentors enter a code from their phone each time they sign in.
         </p>
       </div>
 

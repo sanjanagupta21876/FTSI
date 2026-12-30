@@ -9,6 +9,8 @@ export type Workspace = {
   state: WorkspaceState;
   session: ActingAs;
   user: UserRecord;
+  /** Sample data in this browser. Live screens leave out the parts that only pretend. */
+  isDemo?: boolean;
   /** Runs one command. Demo Mode answers at once. Live mode answers after the database has saved. */
   run: <K extends CommandName>(name: K, input: CommandInput<K>) => Reply;
 };

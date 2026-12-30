@@ -4,7 +4,7 @@ import { sessionCan } from "@/lib/auth/guards";
 import type { SessionContext } from "@/lib/auth/session";
 import { save } from "@/lib/database/save";
 import type { SaveResult } from "@/lib/errors";
-import { addClassSchema, clubSchema, pillarLeadSchema, removeClassSchema } from "./schema";
+import { addClassSchema, removeClassSchema } from "./schema";
 
 type Scoped = { schoolId: string };
 const pages = ({ schoolId }: Scoped) => [`/school/${schoolId}/team`, `/admin/schools/${schoolId}`];
@@ -26,24 +26,6 @@ export async function removeClassAction(input: unknown): Promise<SaveResult> {
     allow: manageClasses,
     call: (db, d) => db.rpc("rpc_remove_class_section", { p_school_id: d.schoolId, p_id: d.id }),
     done: () => "Class section removed.",
-    refresh: pages,
-  });
-}
-
-export async function setPillarLeadAction(input: unknown): Promise<SaveResult> {
-  return save(pillarLeadSchema, input, {
-    allow: manage,
-    call: (db, d) => db.rpc("rpc_set_pillar_lead", { p_school_id: d.schoolId, p_pillar_number: d.pillarNumber, ...(d.userId ? { p_user_id: d.userId } : {}) }),
-    done: (d) => (d.userId ? "Pillar lead saved." : "Pillar lead removed."),
-    refresh: pages,
-  });
-}
-
-export async function saveClubAction(input: unknown): Promise<SaveResult> {
-  return save(clubSchema, input, {
-    allow: manage,
-    call: (db, d) => db.rpc("rpc_save_club", { p_school_id: d.schoolId, p_id: d.id, p_name: d.name, p_champion_id: d.championId, p_meeting_day: d.meetingDay }),
-    done: (d) => (d.id ? "Club saved." : "Club added."),
     refresh: pages,
   });
 }

@@ -81,6 +81,8 @@ export type SchoolRecord = {
   udiseCode: string;
   status: SchoolStatus;
   registeredOn: string;
+  /** The launch meeting with teachers and parents. */
+  launchOn?: string;
   sessionLabel: string;
   sessionStartsOn: string;
   sessionEndsOn: string;
@@ -110,7 +112,8 @@ export type InvitationRecord = {
   role: AppRole;
   schoolId: string | null;
   expiresAt: string;
-  status: "pending" | "accepted" | "revoked";
+  /** Prepared: made when a registration was approved, and not sent yet. */
+  status: "prepared" | "pending" | "expired" | "accepted" | "revoked";
   createdAt: string;
 };
 

@@ -4,6 +4,8 @@ import { TeamPage } from "@/features/team/components/team-page";
 import type { TeamActions } from "@/features/team/types";
 import { can } from "@/lib/auth/permissions";
 import { activeMentorId } from "@/lib/workspace/selectors";
+import { SchoolInvitations } from "./people";
+import { setupSteps } from "@/lib/workspace/setup";
 import { useWorkspace, type Workspace } from "@/components/workspace/context";
 
 export const teamActions = (run: Workspace["run"]): TeamActions => ({
@@ -22,6 +24,8 @@ export function SchoolTeam({ schoolId }: { schoolId: string }) {
     <TeamPage
       canEdit={["onboarding", "active"].includes(school.status) && can(session.role, "team.manage")}
       actions={teamActions(run)}
+      stepsLeft={setupSteps(state, school).filter((s) => !s.isDone).length}
+      invitations={<SchoolInvitations schoolId={schoolId} />}
       team={{
         schoolId,
         mentorName: name(activeMentorId(state, schoolId)) ?? null,

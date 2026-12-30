@@ -68,7 +68,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
   const school = state.schools.find((s) => s.id === schoolId);
 
   return (
-    <WorkspaceProvider value={{ state, session, user, run }}>
+    <WorkspaceProvider value={{ state, session, user, run, isDemo: true }}>
     <AppShell
       navItems={navFor(state, session, allowed ? pathname : "")}
       backHref={allowed && area === "school" ? backToSchools(session.role) : undefined}

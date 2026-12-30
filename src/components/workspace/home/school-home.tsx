@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { BandLabel, BarList, Section } from "@/components/shared/kit";
+import { BandLabel, BarList, Muted, Section } from "@/components/shared/kit";
 import { PageHeader } from "@/components/shared/page-header";
 import { StageBar } from "@/components/shared/stage-bar";
 import { StatusLabel } from "@/components/shared/status-label";
 import { TaskList } from "@/components/shared/task-list";
 import { PILLARS } from "@/lib/constants/pillars";
 import { currentProgress, schoolProblems, schoolStages } from "@/lib/workspace/selectors";
+import { SchoolSetup } from "../setup";
 import { CoordinatorHome } from "./coordinator";
 import { LevelProfile, useSchoolHome } from "./parts";
 import { PillarLeadHome } from "./pillar-lead";
@@ -31,7 +32,16 @@ function SchoolOverview({ schoolId }: { schoolId: string }) {
 }
 
 export function SchoolHome({ schoolId }: { schoolId: string }) {
-  const { session } = useSchoolHome(schoolId);
+  const { session, school } = useSchoolHome(schoolId);
+  // Until the compulsory items are complete and FTSI has activated the school, setup is the home page.
+  if (school.status === "onboarding" && (session.role === "coordinator" || session.role === "principal")) return <SchoolSetup schoolId={schoolId} />;
+  if (school.status === "onboarding" && (session.role === "pillar_lead" || session.role === "teacher"))
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Welcome" description={`${school.name} is being set up.`} />
+        <Section title="Nothing to do yet"><Muted>Your Coordinator and FTSI are finishing the setup. Your tasks appear here when the school is active.</Muted></Section>
+      </div>
+    );
   switch (session.role) {
     case "teacher": return <TeacherHome schoolId={schoolId} />;
     case "pillar_lead": return <PillarLeadHome schoolId={schoolId} />;

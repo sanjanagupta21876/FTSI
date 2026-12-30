@@ -16,7 +16,7 @@ import {
 } from "../schema";
 import { requestPasswordResetAction, signInAction } from "../actions";
 
-export function SignInForm({ disabled = false }: { disabled?: boolean }) {
+export function SignInForm({ disabled = false, next }: { disabled?: boolean; next?: string }) {
   const router = useRouter();
   const [mode, setMode] = React.useState<"signin" | "reset">("signin");
   const [serverError, setServerError] = React.useState<string | null>(null);
@@ -34,7 +34,7 @@ export function SignInForm({ disabled = false }: { disabled?: boolean }) {
 
   const onSignIn = async (values: SignInInput) => {
     setServerError(null);
-    const res = await signInAction(values);
+    const res = await signInAction({ ...values, next });
     if (!res.ok) {
       setServerError(res.message);
       return;

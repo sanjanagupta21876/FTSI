@@ -109,6 +109,7 @@ export interface Database {
           status: "prospect" | "onboarding" | "active" | "paused" | "closed";
           timezone: string;
           registered_on: string;
+          launch_on: string | null;
         }
       >;
       academic_sessions: TableDef<
@@ -606,6 +607,11 @@ export interface Database {
       rpc_add_registration_note: { Args: { p_id: string; p_text: string }; Returns: undefined };
       rpc_set_registration_status: { Args: { p_id: string; p_status: string; p_reason?: string }; Returns: undefined };
       rpc_approve_registration: { Args: { p_id: string; p_is_different_school: boolean }; Returns: string };
+      rpc_run: { Args: { p_name: string; p: Json }; Returns: string };
+      rpc_create_invitation: { Args: { p_role: string; p_school_id: string | null; p_email: string; p_full_name: string; p_token_hash: string }; Returns: string };
+      rpc_resend_invitation: { Args: { p_id: string; p_token_hash: string }; Returns: undefined };
+      rpc_accept_invitation: { Args: { p_token: string; p_full_name?: string }; Returns: Json };
+      rpc_read_invitation: { Args: { p_token: string }; Returns: Json };
       rpc_get_shared_settings: { Args: Record<string, never>; Returns: Json };
     };
     Enums: Record<string, never>;

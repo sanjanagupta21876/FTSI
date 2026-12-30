@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-30
-- **First modules**: Schools, Mentor assignment, Team and classes, Registrations
+- **First modules**: Schools, Mentor assignment, Registrations. The school workspace uses the shared layer below.
 
 ## Pattern
 Each module lives in `src/features/<module>/`:
@@ -20,6 +20,29 @@ Each module lives in `src/features/<module>/`:
 - ESLint stops `src/features` from importing demo code.
 - `save()` validates, checks the role, calls one `rpc_*` function and refreshes the pages. A form accepts an answer now (demo) or later (live).
 
+## The school workspace
+Screens inside a school read many linked records, so they share one layer instead of one set of files each.
+
+| File | Holds |
+| --- | --- |
+| `src/lib/workspace/types.ts` | The records a screen reads (`WorkspaceState`) |
+| `src/lib/workspace/selectors.ts` | Every calculation and shared rule |
+| `src/components/workspace/` | The screens. They use `useWorkspace()` for records and `run(name, input)` to save |
+| `src/lib/workspace/live/load.ts` | Reads the same records from the database, under RLS |
+| `src/lib/workspace/live/pages.tsx` | `LiveSchool`, `LiveOffice` and `LiveMentor` check access, load and wrap a screen |
+
+- **Demo**: `run` calls `src/lib/demo/engine.ts` in the browser.
+- **Live**: `run` calls one server action, which calls `rpc_run(name, details)`. That runs `app.cmd_<name>(jsonb)`, and nothing else can be reached this way. `app.act()` checks the role the screen acts in against the records, checks the school's status and locks the school row.
+- A new rule goes in the engine and in the `cmd_` function, with a test for each.
+- A route is `isDemoMode() ? <Screen /> : <LiveSchool ...><Screen /></LiveSchool>`.
+
+## Joining
+- Invitation links hold a random token. The database keeps only its hash. A link works once and for 7 days, and sending again replaces it.
+- `invitableRoles()` and `app.can_invite()` hold the same rule. Admin invites anyone. Operations invites mentors and school staff, not other office staff. A Coordinator invites teachers and pillar leads to their own school.
+- `EMAIL_PROVIDER=resend` with `EMAIL_API_KEY` and `EMAIL_FROM` sends real email. Otherwise the inviter gets a link to copy, and no screen says that an email was sent.
+- The service-role key is used only to create the account of a person who holds a valid link, and by scheduled jobs.
+- Password reset uses Supabase's own email. Add `<app address>/auth/confirm` to the redirect addresses in the Supabase project.
+
 ## Database
 - Every write is one `app.*` function with a `public.rpc_*` wrapper. It checks role and school before it looks at the record, applies the rules in `src/lib/demo/engine.ts`, and writes the audit log.
 - Error text that starts with `RULE_BLOCKED:`, `VALIDATION:` or `CONFLICT:` is shown to people. Anything else is replaced with a plain message.
@@ -29,9 +52,9 @@ Each module lives in `src/features/<module>/`:
 - When a rule changes, change the engine, the function and `supabase/tests/rls_isolation_test.sql` together.
 
 ## Open to visitors
-- Only `rpc_submit_registration` and `rpc_public_video_url` can be called without signing in. The first validates, limits repeats and returns a reference. Nobody outside Admin and Operations can read `registration_requests`.
+- Only `rpc_submit_registration`, `rpc_public_video_url` and `rpc_read_invitation` can be called without signing in. The first validates, limits repeats and returns a reference. Nobody outside Admin and Operations can read `registration_requests`.
 - The home page shows a video link when the `settings` table has `public_site` with `{"demo_video_url": "https://..."}`.
-- Approving a registration prepares two invitations. They cannot be used until `sent_at` is set by the invitation work.
+- Approving a registration prepares two invitations. They cannot be used until someone in the office sends them from People and invitations.
 
 ## Adding a module
 1. Write the migration and its tests, then run `npx supabase db reset` and `npx supabase test db`.
@@ -40,6 +63,3 @@ Each module lives in `src/features/<module>/`:
 
 ## Testing with real sign-in
 `npx supabase start`, put the printed URL and keys in `.env.local`, then `npm run db:seed-test`. For a hosted test project, set `FTSI_TEST_PROJECT` to its reference. The script stops on any project that holds other schools or people.
-
-## Not live yet
-Progress scores, invitations and the other pages. Until invitations arrive, only the test script or an administrator adds people to a school.

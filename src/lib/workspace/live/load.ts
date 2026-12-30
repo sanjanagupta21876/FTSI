@@ -1,0 +1,277 @@
+import "server-only";
+import { listRegistrations } from "@/features/registrations/queries";
+import type { SessionContext } from "@/lib/auth/session";
+import type { SchoolStatus } from "@/lib/constants/pillars";
+import { rows } from "@/lib/database/save";
+import type { Database } from "@/lib/database/database.types";
+import { createServerSupabaseClient } from "@/lib/database/server";
+import { logServerError } from "@/lib/logging";
+import { todayInIndia } from "@/lib/dates";
+import { ACTIVITY_CHECKS } from "../reference";
+import type { ActingAs, ActivityRecord, AnnualPlanRecord, InvitationRecord, PlanTargetRecord, SettingRecord, UserRecord, WorkspaceState } from "../types";
+
+export type Loaded = { state: WorkspaceState; session: ActingAs; user: UserRecord };
+
+/** The database returns at most 1,000 rows at a time, so longer lists are read page by page. */
+const PAGE = 1000;
+type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+type Ranged<T> = { range: (from: number, to: number) => Page<T> };
+async function all<T extends object>(query: Ranged<T>): Promise<T[]> {
+  const found: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const page = rows(await query.range(from, from + PAGE - 1));
+    found.push(...page);
+    if (page.length < PAGE) return found;
+  }
+}
+
+function group<T, K extends keyof T>(list: T[], key: K): (id: string) => T[] {
+  const map = new Map<unknown, T[]>();
+  for (const row of list) map.set(row[key], [...(map.get(row[key]) ?? []), row]);
+  return (id) => map.get(id) ?? [];
+}
+
+const plain = <T,>(value: T | null): T | undefined => value ?? undefined;
+
+/**
+ * Reads the records the screens need, as the signed-in person. Row-level security decides what comes
+ * back, so a school or record the person may not see is simply absent. Pass a school to read only that one.
+ */
+export async function loadWorkspace(context: SessionContext, acting: ActingAs, schoolId?: string): Promise<Loaded> {
+  const db = await createServerSupabaseClient();
+  if (!db) throw new Error("Supabase is not configured.");
+
+  type Tables = Database["public"]["Tables"];
+  /** One table, limited to the school when one is given. Ordered, so that pages never overlap. */
+  const read = <T extends keyof Tables>(table: T, column = "school_id") => {
+    const query = db.from(table as "schools").select("*").order("created_at").order("id");
+    return all((schoolId ? query.eq(column as "id", schoolId) : query) as unknown as Ranged<Tables[T]["Row"]>);
+  };
+
+  const [settings, pillars] = await Promise.all([
+    db.rpc("rpc_get_shared_settings").then((r) => rows({ data: r.data as object | null, error: r.error })),
+    db.from("pillars").select("id, number").order("number").then(rows),
+  ]);
+  const shared = settings as { programme_version?: { current?: string } };
+  const version = shared.programme_version?.current ?? "2026.2";
+  const pillarNumber = new Map(pillars.map((p) => [p.id, p.number]));
+  const numberOf = (id: string) => pillarNumber.get(id) ?? 0;
+
+  const [
+    schools, sessions, setup, classes, clubs, leads, members, mentors, invitations, blocked, audits, answers, levels, surveys,
+    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards,
+  ] = await Promise.all([
+    read("schools", "id"), read("academic_sessions"), read("onboarding_items"), read("class_sections"), read("club_chapters"), read("pillar_leads"),
+    read("school_memberships"), read("mentor_assignments"), read("invitations"), read("blocked_dates"), read("audits"), read("audit_answers"), read("audit_levels"), read("survey_totals"),
+    read("annual_plans"), read("plan_targets"), read("activities"), read("activity_sections"), read("activity_checks"), read("activity_reports"), read("evidence_items"), read("lab_period_logs"),
+    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"),
+  ]);
+  const [profiles, internal, notifications, questions, levelTexts, targetTemplates, requirements, capsules, registrations, log] = await Promise.all([
+    all(db.from("profiles").select("id, full_name, email, phone, digest_enabled, is_active").order("id")),
+    all(db.from("internal_roles").select("user_id, role").eq("is_active", true).order("id")),
+    db.from("notifications").select("*").eq("user_id", context.userId).order("created_at", { ascending: false }).limit(100).then(rows),
+    all(db.from("audit_questions").select("id, pillar_id, position, text, version").order("position").order("id")),
+    db.from("pillar_level_texts").select("*").eq("version", version).order("level").then(rows),
+    db.from("target_templates").select("*").order("key").then(rows),
+    db.from("evidence_requirements").select("*").eq("version", version).order("sort_order").then(rows),
+    db.from("capsules").select("id, title").then(rows),
+    !schoolId && (acting.role === "admin" || acting.role === "ops") ? listRegistrations() : [],
+    !schoolId && (acting.role === "admin" || acting.role === "programme")
+      ? db.from("audit_log").select("id, at, actor_id, school_id, action, entity").order("at", { ascending: false }).limit(50).then(rows)
+      : [],
+  ]);
+
+  /** Records belong to one academic session. The screens show the open one. */
+  const current = new Map(sessions.filter((s) => s.status === "active").map((s) => [s.school_id, s]));
+  const live = <T extends { school_id: string; session_id: string }>(list: T[]) => list.filter((r) => current.get(r.school_id)?.id === r.session_id);
+
+  const names = new Map(profiles.map((p) => [p.id, p.full_name]));
+  const name = (id: string | null) => (id ? names.get(id) ?? "Former team member" : undefined);
+  const liveClasses = live(classes);
+  const className = new Map(liveClasses.map((c) => [c.id, `${c.grade}${c.section}`]));
+  const targetOf = new Map(targetTemplates.map((t) => [t.id, t]));
+  const capsuleNumber = new Map(capsules.map((c) => [c.id, /\b2\b/.test(c.title) ? (2 as const) : (1 as const)]));
+  const usedVersions = new Set(audits.map((a) => a.question_version));
+
+  const setupOf = group(setup, "school_id");
+  const classesOf = group(liveClasses, "school_id");
+  const clubsOf = group(live(clubs), "school_id");
+  const leadsOf = group(live(leads), "school_id");
+  const membersOf = group(members, "user_id");
+  const rolesOf = group(internal, "user_id");
+  const answersOf = group(answers, "audit_id");
+  const levelsOf = group(levels, "audit_id");
+  const surveysOf = group(surveys, "audit_id");
+  const targetsOf = group(targets, "plan_id");
+  const sectionsOf = group(activitySections, "activity_id");
+  const checksOf = group(activityChecks, "activity_id");
+  const reportOf = new Map(reports.map((r) => [r.activity_id, r]));
+  const notesOf = group(visitNotes, "visit_id");
+
+  const people = new Set([...members.map((m) => m.user_id), ...mentors.map((m) => m.mentor_id), ...internal.map((r) => r.user_id), context.userId]);
+  const users: UserRecord[] = profiles
+    .filter((p) => people.has(p.id))
+    .map((p) => ({
+      id: p.id, fullName: p.full_name, email: p.email, phone: p.phone ?? "", digestEnabled: p.digest_enabled, isActive: p.is_active,
+      internalRoles: p.id === context.userId ? context.internalRoles : rolesOf(p.id).map((r) => r.role),
+      memberships: membersOf(p.id).map((m) => ({ id: m.id, schoolId: m.school_id, role: m.role, status: m.status, startsOn: m.starts_on, endsOn: m.ends_on })),
+    }));
+
+  const today = todayInIndia();
+  const now = new Date().toISOString();
+  const invitationStatus = (i: (typeof invitations)[number]): InvitationRecord["status"] =>
+    i.accepted_at ? "accepted" : i.revoked_at ? "revoked" : i.expires_at <= now ? "expired" : i.sent_at ? "pending" : "prepared";
+
+  const state: WorkspaceState = {
+    today,
+    sequence: 0,
+    session: acting,
+    users,
+    schools: schools.map((s) => {
+      const session = current.get(s.id);
+      return {
+        id: s.id, name: s.name, board: s.board, city: s.city, state: s.state, udiseCode: s.udise_code ?? "",
+        status: s.status as SchoolStatus, registeredOn: s.registered_on, launchOn: plain(s.launch_on),
+        sessionLabel: session?.label ?? "", sessionStartsOn: session?.starts_on ?? today, sessionEndsOn: session?.ends_on ?? today,
+        teacherCount: session?.teacher_count ?? 0,
+        studentCount: classesOf(s.id).reduce((n, c) => n + c.girls_count + c.boys_count, 0),
+        onboardingItems: setupOf(s.id).map((i) => ({
+          id: i.id, schoolId: s.id, key: i.key, label: i.label, isMandatory: i.is_mandatory, status: i.status,
+          completedBy: name(i.completed_by), completedAt: plain(i.completed_at),
+        })),
+        classSections: classesOf(s.id)
+          .map((c) => ({ id: c.id, schoolId: s.id, grade: c.grade, section: c.section, girlsCount: c.girls_count, boysCount: c.boys_count }))
+          .sort((a, b) => a.grade - b.grade || a.section.localeCompare(b.section)),
+        clubChapters: clubsOf(s.id).map((c) => ({ id: c.id, schoolId: s.id, name: c.name, teacherChampionId: c.teacher_champion_id ?? "", meetingDay: c.meeting_day ?? "" })),
+        pillarLeads: leadsOf(s.id).map((l) => ({ schoolId: s.id, pillarNumber: numberOf(l.pillar_id), userId: l.user_id })),
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name)),
+    mentorAssignments: mentors.map((m) => ({
+      id: m.id, schoolId: m.school_id, mentorId: m.mentor_id, startsOn: m.starts_on, endsOn: m.ends_on, status: m.status,
+      approvedBy: name(m.approved_by), handoverNote: plain(m.handover_note),
+    })),
+    invitations: invitations
+      .map((i) => ({ id: i.id, email: i.email, fullName: i.full_name ?? "", role: i.role, schoolId: i.school_id, expiresAt: i.expires_at, status: invitationStatus(i), createdAt: i.created_at }))
+      .reverse(),
+    registrations,
+    auditQuestions: questions
+      .filter((q) => (usedVersions.size && schoolId ? usedVersions.has(q.version) : q.version === version))
+      .map((q) => ({ id: q.id, pillarNumber: numberOf(q.pillar_id), position: q.position as 1 | 2 | 3, text: q.text }))
+      .sort((a, b) => a.pillarNumber - b.pillarNumber || a.position - b.position),
+    pillarLevelDescriptions: levelTexts.map((l) => ({ pillarNumber: numberOf(l.pillar_id), level: l.level as 1 | 2 | 3 | 4, title: l.title, description: l.description })),
+    audits: live(audits).filter((a) => a.is_current).map((a) => ({
+      id: a.id, schoolId: a.school_id, status: a.status, visitOn: a.visit_on ?? "", dueOn: a.due_on ?? "",
+      answers: answersOf(a.id).map((x) => ({ questionId: x.question_id, answer: x.answer, note: x.note ?? "" })),
+      pillarLevels: Object.fromEntries(levelsOf(a.id).map((l) => [numberOf(l.pillar_id), { level: l.level as 1 | 2 | 3 | 4, suggestedLevel: (l.suggested_level ?? l.level) as 1 | 2 | 3 | 4 }])),
+      gaps: a.gaps,
+      surveys: surveysOf(a.id).map((s) => ({ survey: s.survey, respondents: s.respondents, averageScore: Number(s.average_score) })),
+      signedByPrincipalAt: plain(a.signed_by_principal_at), signedByPrincipalName: name(a.signed_by_principal_id),
+      signedByMentorAt: plain(a.signed_by_mentor_at), signedByMentorName: name(a.signed_by_mentor_id),
+      lockedAt: plain(a.locked_at), returnReason: plain(a.return_reason),
+    })),
+    blockedDates: live(blocked).map((b) => ({ id: b.id, schoolId: b.school_id, startsOn: b.starts_on, endsOn: b.ends_on, kind: b.kind, label: b.label })),
+    annualPlans: live(plans)
+      .map((p): AnnualPlanRecord => ({
+        id: p.id, schoolId: p.school_id, version: p.version, status: p.status, goals: p.goals,
+        startsLaterPillars: (p.starts_later_pillars ?? {}) as Record<number, string>,
+        targets: targetsOf(p.id).flatMap((t): PlanTargetRecord[] => {
+          const template = targetOf.get(t.target_template_id);
+          return template
+            ? [{
+                id: t.id, pillarNumber: numberOf(template.pillar_id), key: template.key, label: template.label, unit: template.unit as PlanTargetRecord["unit"],
+                suggestedValue: Number(template.suggested_value), agreedValue: Number(t.agreed_value), scorecardAreaKey: plain(template.scorecard_area_key),
+              }]
+            : [];
+        }).sort((a, b) => a.pillarNumber - b.pillarNumber || a.key.localeCompare(b.key)),
+        submittedAt: plain(p.submitted_at), decidedByName: name(p.decided_by), decidedAt: plain(p.decided_at), returnReason: plain(p.return_reason),
+      }))
+      .sort((a, b) => b.version - a.version),
+    activities: live(activities).map((a): ActivityRecord => {
+      const report = reportOf.get(a.id);
+      return {
+        id: a.id, schoolId: a.school_id, pillarNumber: numberOf(a.pillar_id), linkedPillars: [], type: a.type as ActivityRecord["type"],
+        title: a.title, objective: a.objective, plannedOn: a.planned_on, startTime: a.start_time?.slice(0, 5) ?? "", venue: a.venue ?? "",
+        teacherId: a.teacher_id, supportLevel: a.support_level, capsule: a.capsule_id ? capsuleNumber.get(a.capsule_id) : undefined, expectedOutcome: "",
+        sectionsCovered: sectionsOf(a.id).flatMap((s) => className.get(s.class_section_id) ?? []),
+        clashOverrideReason: plain(a.clash_override_reason), status: a.status,
+        checks: ACTIVITY_CHECKS.map((c) => {
+          const row = checksOf(a.id).find((x) => x.key === c.key);
+          return { ...c, isDone: row?.is_done ?? false, ...(row?.not_needed_reason ? { notNeededReason: row.not_needed_reason } : {}) };
+        }),
+        approvedByName: name(a.approved_by), approvedAt: plain(a.approved_at), returnReason: plain(a.return_reason), cancelReason: plain(a.cancel_reason),
+        updates: [],
+        report: report && {
+          id: report.id, activityId: a.id, conductedOn: report.conducted_on, girls: report.girls, boys: report.boys, teachers: report.teachers, guests: report.guests,
+          outcomeText: report.outcome_text, whatStudentsLearnt: report.what_students_learnt ?? "", whatToChange: report.what_to_change ?? "", rating: report.rating ?? 0,
+          quizAverage: report.quiz_average === null ? undefined : Number(report.quiz_average), quizRespondents: plain(report.quiz_respondents), dueOn: report.due_on,
+          submittedAt: plain(report.submitted_at), status: report.status, reviewNote: plain(report.review_note), reviewedByName: name(report.reviewed_by), reviewedAt: plain(report.reviewed_at),
+        },
+      };
+    }),
+    evidenceRequirements: requirements.map((r) => ({
+      id: r.id, pillarNumber: r.pillar_id ? numberOf(r.pillar_id) : null, key: r.key, label: r.label, requiresLinkForStudentMedia: r.requires_link_for_student_media,
+    })),
+    evidenceItems: live(evidence).flatMap((e) =>
+      e.requirement_id && e.storage !== "file"
+        ? [{
+            id: e.id, schoolId: e.school_id, requirementId: e.requirement_id, activityId: plain(e.activity_id), title: e.title, evidenceOn: e.evidence_on, storage: e.storage,
+            url: plain(e.url), hasStudentMedia: e.has_student_media, consentConfirmed: e.consent_confirmed, status: e.status, reviewNote: plain(e.review_note),
+            reviewedByName: name(e.reviewed_by), reviewedAt: plain(e.reviewed_at),
+          }]
+        : [],
+    ),
+    labLogs: live(labs).map((l) => ({ id: l.id, schoolId: l.school_id, weekStartsOn: l.week_starts_on, timetabled: l.timetabled, used: l.used })),
+    checkIns: checkIns.map((c) => ({ id: c.id, schoolId: c.school_id, mentorId: c.mentor_id, heldOn: c.held_on, done: c.done, due: c.due, blocked: c.blocked, nextStep: c.next_step })),
+    visits: live(visits).map((v) => ({
+      id: v.id, schoolId: v.school_id, mentorId: v.mentor_id, month: v.month, plannedOn: v.planned_on, heldOn: plain(v.held_on), observation: v.observation ?? "", status: v.status,
+      pillarNotes: notesOf(v.id)
+        .map((n) => ({ pillarNumber: numberOf(n.pillar_id), plannedCount: n.planned_count, doneCount: n.done_count, mainResult: n.main_result ?? "", helpNeeded: n.help_needed ?? "" }))
+        .sort((a, b) => a.pillarNumber - b.pillarNumber),
+      principalAgreedByName: name(v.principal_agreed_by), principalAgreedAt: plain(v.principal_agreed_at),
+    })),
+    actions: actions.map((a) => ({ id: a.id, schoolId: a.school_id, sourceType: a.source_type, title: a.title, ownerId: a.owner_id, dueOn: a.due_on, status: a.status, completedAt: plain(a.completed_at) })),
+    recoveryPlans: live(recovery).map((r) => ({
+      id: r.id, schoolId: r.school_id, pillarNumber: numberOf(r.pillar_id), quarter: r.quarter, cause: r.cause, ownerId: r.owner_id, startsOn: r.starts_on, dueOn: r.due_on,
+      expectedResult: r.expected_result, status: r.status, actualResult: plain(r.actual_result),
+    })),
+    indicators: indicatorCounts(live(indicators), name),
+    scorecards: live(scorecards).flatMap((s) =>
+      s.period === "start"
+        ? []
+        : [{
+            id: s.id, schoolId: s.school_id, period: s.period, version: s.version, status: s.status, answers: (s.answers ?? {}) as Record<string, string>,
+            principalSignedByName: name(s.principal_signed_by), principalSignedAt: plain(s.principal_signed_at), mentorSignedByName: name(s.mentor_signed_by), mentorSignedAt: plain(s.mentor_signed_at),
+            releasedByName: name(s.released_by), releasedAt: plain(s.released_at), returnReason: plain(s.return_reason), correctionReason: plain(s.correction_reason),
+          }],
+    ),
+    notifications: notifications.map((n) => ({ id: n.id, userId: n.user_id, title: n.title, event: n.event, path: n.path, priority: n.priority, readAt: n.read_at, createdAt: n.created_at })),
+    auditLog: log.map((l) => ({ id: l.id, at: l.at, actorName: name(l.actor_id) ?? "The system", schoolId: l.school_id, action: l.action, entity: l.entity, summary: sentence(l.action) })),
+    settings: sharedSettings(version),
+  };
+
+  const user = users.find((u) => u.id === context.userId);
+  if (!user) throw new Error(`Could not load this page (${logServerError("workspace", "profile missing")}).`);
+  return { state, session: acting, user };
+}
+
+/** `report.review_done` becomes "Report review done". */
+const sentence = (action: string) => {
+  const words = action.replace(/[._]/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+function indicatorCounts(entries: Array<{ school_id: string; quarter: "q1" | "q2" | "q3" | "q4"; key: string; numerator: number; confirmed_by: string | null }>, name: (id: string | null) => string | undefined) {
+  const found = new Map<string, WorkspaceState["indicators"][number]>();
+  for (const e of entries) {
+    const key = `${e.school_id}|${e.quarter}`;
+    const row = found.get(key) ?? { schoolId: e.school_id, quarter: e.quarter, certifiedTeachers: 0, testedPrototypes: 0, confirmedByName: name(e.confirmed_by) ?? "" };
+    if (e.key === "certified_teachers") row.certifiedTeachers = Number(e.numerator);
+    if (e.key === "tested_prototypes") row.testedPrototypes = Number(e.numerator);
+    found.set(key, row);
+  }
+  return [...found.values()];
+}
+
+function sharedSettings(version: string): SettingRecord[] {
+  return [{ key: "programme_version", label: "Active toolkit version", description: "Reference version used for new readiness audits and targets.", value: version, updatedAt: "" }];
+}

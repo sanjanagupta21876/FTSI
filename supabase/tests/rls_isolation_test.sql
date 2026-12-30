@@ -28,8 +28,8 @@ select is(
   0, 'a visitor who is not signed in can read no table or view');
 select is(
   (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'rpc\_%' and has_function_privilege('anon', oid, 'EXECUTE')
-     and proname not in ('rpc_submit_registration', 'rpc_public_video_url')),
-  0, 'a visitor who is not signed in can call only the registration form and the video link');
+     and proname not in ('rpc_submit_registration', 'rpc_public_video_url', 'rpc_read_invitation')),
+  0, 'a visitor who is not signed in can call only the registration form, the video link and the invitation check');
 select is(
   (select count(*)::int from pg_proc where pronamespace = 'app'::regnamespace
    and proname in ('write_audit_log', 'write_session', 'notify', 'notify_internal', 'notify_school_role', 'sync_onboarding', 'recount_students', 'require_team_editor', 'require_staff', 'current_session')

@@ -80,6 +80,9 @@ export function mapPgError(error: { code?: string; message?: string }): ActionFa
   if (raw.startsWith("RULE_BLOCKED:")) {
     return fail("RULE_BLOCKED", raw.replace(/^RULE_BLOCKED:\s*/, ""), { reference: ref });
   }
+  if (error.code === "22P02" || error.code === "22003" || error.code === "22007" || error.code === "22008") {
+    return fail("VALIDATION", "Some details are missing or not valid. Check the form and try again.", { reference: ref });
+  }
   if (error.code === "23514") {
     return fail("RULE_BLOCKED", "This action is blocked by a programme rule.", { reference: ref });
   }

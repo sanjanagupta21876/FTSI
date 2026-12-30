@@ -29,6 +29,8 @@ function setNotice(next: Notice | null) {
 
 /** Show exactly what a command returned. Nothing announces success on its own. */
 export function announce(outcome: Outcome): Outcome {
+  // Links to hand over stay open in their own dialog, which says the same thing.
+  if (outcome.links?.length) return outcome;
   clearTimeout(timer);
   setNotice({ ...outcome, id: (notice?.id ?? 0) + 1 });
   timer = setTimeout(() => setNotice(null), 6000);
@@ -112,7 +114,7 @@ export function ActionForm({
   children,
 }: {
   onSubmit: (values: Values, intent: string) => Reply;
-  onDone?: () => void;
+  onDone?: (outcome: Outcome) => void;
   submitLabel: string;
   submitVariant?: ButtonProps["variant"];
   /** Additional buttons. A submit button's value arrives as `intent`. */
@@ -156,7 +158,7 @@ export function ActionForm({
           if (outcome.ok) {
             if (draftKey) clearDraft(draftKey);
             announce(outcome);
-            onDone?.();
+            onDone?.(outcome);
           }
         });
       }}
@@ -212,7 +214,7 @@ export function ReasonButton({
 }
 
 /** Button that runs one action and shows its result. It cannot be pressed twice while it is working. */
-export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<ButtonProps, "onClick"> & { onAction: () => Reply; onDone?: () => void }) {
+export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<ButtonProps, "onClick"> & { onAction: () => Reply; onDone?: (outcome: Outcome) => void }) {
   const [pending, setPending] = React.useState(false);
   return (
     <Button
@@ -224,7 +226,7 @@ export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<Butt
         settle(onAction(), (outcome) => {
           setPending(false);
           announce(outcome);
-          onDone?.();
+          onDone?.(outcome);
         });
       }}
     />

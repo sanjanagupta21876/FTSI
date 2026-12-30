@@ -3,7 +3,7 @@ import { TRAP_MESSAGE, registrationSchema } from "@/features/registrations/schem
 import { referenceOf, type RegistrationSubmission } from "@/features/registrations/types";
 import { MANUAL_ONBOARDING } from "@/features/schools/types";
 import { MEETING_DAYS } from "@/features/team/types";
-import { can, type Capability } from "@/lib/auth/permissions";
+import { can, invitableRoles, type Capability } from "@/lib/auth/permissions";
 import { PILLARS, getSuggestedPillarLevel } from "@/lib/constants/pillars";
 import type { Outcome } from "@/lib/outcome";
 import { ROLE_META, isInternalRole, type AppRole, type SchoolRole } from "@/lib/constants/roles";
@@ -214,6 +214,19 @@ export type EvidenceInput = {
   consentConfirmed: boolean;
 };
 
+/** The same rule as app.can_invite(): a Coordinator invites only teachers and pillar leads, only for their own school. */
+function mayInvite(ctx: Context, role: AppRole, schoolId: string | null): void {
+  if (!invitableRoles(ctx.role).includes(role)) fail(isInternalRole(ctx.role) ? "Only the Platform Administrator can invite FTSI staff." : `${ROLE_META[ctx.role].label} cannot invite this role.`);
+  if (isInternalRole(role)) return;
+  if (!schoolId || !ctx.state.schools.some((s) => s.id === schoolId && s.status !== "closed")) fail("Choose a school for this role.");
+  if (!isInternalRole(ctx.role)) ctx.team(schoolId!);
+}
+
+function completeItem(ctx: Context, school: SchoolRecord, key: string): void {
+  const item = school.onboardingItems.find((i) => i.key === key);
+  if (item && item.status !== "completed") Object.assign(item, { status: "completed", completedBy: ctx.actor, completedAt: DEMO_TODAY });
+}
+
 /** Adds a school in onboarding with its setup items and this year's session. */
 function addSchool(ctx: Context, input: { name: string; board: string; city: string; state: string; udiseCode: string; teacherCount: number }) {
   const { udiseCode } = input;
@@ -311,14 +324,16 @@ export const commands = {
     if (matches.length && !input.isDifferentSchool) fail("A school with this name and city already exists. Confirm that this is a different school.");
     const { id } = addSchool(ctx, { name: row.schoolName, board: row.board, city: row.city, state: row.state, udiseCode: row.udiseCode, teacherCount: row.teacherCount });
     for (const [role, fullName, email] of [["coordinator", row.coordinatorName, row.coordinatorEmail], ["principal", row.principalName, row.principalEmail]] as const)
-      ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role, schoolId: id, expiresAt: addPlainDays(DEMO_TODAY, 7), status: "pending", createdAt: DEMO_TODAY });
+      ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role, schoolId: id, expiresAt: addPlainDays(DEMO_TODAY, 7), status: "prepared", createdAt: DEMO_TODAY });
     Object.assign(row, { status: "approved", schoolId: id, decidedBy: ctx.actor, decidedAt: DEMO_TODAY });
     ctx.log(id, "registration.approved", "registration_requests", `Registration ${row.reference} approved.`);
     return "Registration approved. The school is now in onboarding.";
   },
 
   updateSchool(ctx: Context, input: { schoolId: string; name: string; board: string; city: string; state: string; teacherCount: number }) {
-    const school = ctx.school("school.edit", input.schoolId, { anyStatus: true });
+    const own = can(ctx.role, "team.manage");
+    const school = own ? ctx.team(input.schoolId) : ctx.school("school.edit", input.schoolId, { anyStatus: true });
+    if (own && school.status !== "onboarding") fail("Setup is complete. Ask FTSI to correct the school details.");
     school.name = text(input.name, "School name", 3, 120);
     school.board = text(input.board, "Board", 2, 40);
     school.city = text(input.city, "City", 2, 60);
@@ -473,15 +488,13 @@ export const commands = {
   },
 
   createInvitation(ctx: Context, input: { fullName: string; email: string; role: AppRole; schoolId: string | null }) {
-    ctx.allow("invitation.manage");
     const internal = isInternalRole(input.role);
-    if (internal && ctx.role !== "admin") fail("Only the Platform Administrator can invite Merapath staff.");
     const schoolId = internal ? null : input.schoolId;
-    if (!internal && !ctx.state.schools.some((s) => s.id === schoolId)) fail("Choose a school for this role.");
+    mayInvite(ctx, input.role, schoolId);
     const email = input.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) fail("Enter a valid email address.");
     if (ctx.state.users.some((u) => u.email === email)) fail("This person already has an account.");
-    if (ctx.state.invitations.some((i) => i.email === email && i.status === "pending")) fail("An invitation for this address is already pending.");
+    if (ctx.state.invitations.some((i) => i.email === email && i.status === "pending")) fail("An invitation for this address is already waiting. Send it again from the list.");
     const fullName = text(input.fullName, "Full name", 3, 80);
     if (["principal", "coordinator"].includes(input.role) && schoolId && schoolMember(ctx.state, schoolId, input.role))
       fail(`This school already has an active ${ROLE_META[input.role].label}.`);
@@ -491,18 +504,46 @@ export const commands = {
   },
 
   revokeInvitation(ctx: Context, input: { id: string }) {
-    ctx.allow("invitation.manage");
     const row = find(ctx.state.invitations, input.id, "Invitation");
-    if (row.status !== "pending") fail("Only a pending invitation can be revoked.");
+    mayInvite(ctx, row.role, row.schoolId);
+    if (row.status === "accepted" || row.status === "revoked") fail("Only a waiting invitation can be cancelled.");
     row.status = "revoked";
-    ctx.log(row.schoolId, "invitation.revoked", "invitations", `Invitation for ${row.fullName} revoked.`);
-    return "Invitation revoked.";
+    ctx.log(row.schoolId, "invitation.revoked", "invitations", `Invitation for ${row.fullName} cancelled.`);
+    return "Invitation cancelled.";
+  },
+
+  resendInvitation(ctx: Context, input: { id: string }) {
+    const row = find(ctx.state.invitations, input.id, "Invitation");
+    mayInvite(ctx, row.role, row.schoolId);
+    if (row.status === "accepted") fail("This invitation has already been used.");
+    if (row.status === "revoked") fail("This invitation was cancelled. Invite the person again.");
+    row.status = "pending";
+    row.expiresAt = addPlainDays(DEMO_TODAY, 7);
+    ctx.log(row.schoolId, "invitation.sent", "invitations", `Invitation for ${row.fullName} sent again.`);
+    return "Invitation renewed for 7 days. Demo Mode does not send email.";
+  },
+
+  /** Staff only. Each person is invited on their own, so one problem does not stop the others. */
+  inviteTeachers(ctx: Context, input: { schoolId: string; people: Array<{ fullName: string; email: string }> }) {
+    let invited = 0;
+    const refused: string[] = [];
+    for (const person of input.people) {
+      try {
+        commands.createInvitation(ctx, { ...person, role: "teacher", schoolId: input.schoolId });
+        invited += 1;
+      } catch (error) {
+        if (!(error instanceof RuleError)) throw error;
+        refused.push(`${person.fullName}: ${error.message}`);
+      }
+    }
+    if (!invited) fail(refused.join(" ") || "Add at least one teacher.");
+    return [`${invited} ${invited === 1 ? "teacher" : "teachers"} invited. Demo Mode does not send email.`, ...refused].join(" ");
   },
 
   /** Stands in for the invited person opening their email link. Labelled as simulated in the UI. */
   simulateAcceptance(ctx: Context, input: { id: string }) {
-    ctx.allow("invitation.manage");
     const row = find(ctx.state.invitations, input.id, "Invitation");
+    mayInvite(ctx, row.role, row.schoolId);
     if (row.status !== "pending") fail("Only a pending invitation can be accepted.");
     if (["principal", "coordinator"].includes(row.role) && row.schoolId && schoolMember(ctx.state, row.schoolId, row.role))
       fail(`This school already has an active ${ROLE_META[row.role].label}.`);
@@ -718,8 +759,25 @@ export const commands = {
     return `Year plan version ${plan.version} approved.`;
   },
 
+  setLaunchDate(ctx: Context, input: { schoolId: string; launchOn: string }) {
+    const school = ctx.team(input.schoolId, "school.onboard");
+    if (date(input.launchOn, "Launch meeting date") < school.sessionStartsOn || input.launchOn > school.sessionEndsOn) fail(`Choose a date inside the ${school.sessionLabel} session.`);
+    school.launchOn = input.launchOn;
+    completeItem(ctx, school, "launch_date_set");
+    ctx.log(school.id, "launch.set", "schools", `Launch meeting set for ${input.launchOn}.`);
+    if (ctx.role !== "principal") ctx.notifyRole(school.id, "principal", `Launch meeting on ${formatDisplayDate(input.launchOn)}`, "launch_set", `/school/${school.id}`);
+    return "Launch meeting date saved.";
+  },
+
+  acknowledgePolicy(ctx: Context, input: { schoolId: string }) {
+    const school = ctx.team(input.schoolId);
+    completeItem(ctx, school, "policy_acknowledged");
+    ctx.log(school.id, "onboarding.updated", "onboarding_items", "Student privacy rule agreed.");
+    return "Thank you. This step is complete.";
+  },
+
   addBlockedDate(ctx: Context, input: { schoolId: string; startsOn: string; endsOn: string; kind: BlockedDateRecord["kind"]; label: string }) {
-    const school = ctx.school("calendar.block", input.schoolId);
+    const school = ctx.team(input.schoolId);
     if (date(input.endsOn, "End date") < date(input.startsOn, "Start date")) fail("The end date must be on or after the start date.");
     if (input.startsOn < school.sessionStartsOn || input.endsOn > school.sessionEndsOn) fail(`Dates must fall inside the ${school.sessionLabel} session.`);
     ctx.state.blockedDates.push({ id: ctx.id("bd"), schoolId: school.id, startsOn: input.startsOn, endsOn: input.endsOn, kind: input.kind, label: text(input.label, "Label", 3, 80) });
@@ -732,7 +790,7 @@ export const commands = {
 
   removeBlockedDate(ctx: Context, input: { id: string }) {
     const row = find(ctx.state.blockedDates, input.id, "Blocked date");
-    ctx.school("calendar.block", row.schoolId);
+    ctx.team(row.schoolId);
     ctx.state.blockedDates = ctx.state.blockedDates.filter((b) => b.id !== row.id);
     ctx.log(row.schoolId, "calendar.unblocked", "blocked_dates", `${row.label} removed.`);
     return "Blocked dates removed.";

@@ -1,4 +1,6 @@
 import {
+  ALL_ROLES,
+  SCHOOL_ROLES,
   isInternalRole,
   type AppRole,
   type InternalRole,
@@ -51,7 +53,7 @@ const CAPABILITIES = {
   "school.activate": ["ops"],
   "mentor.propose": ["ops"],
   "mentor.decide": ["programme"],
-  "invitation.manage": ["admin", "ops"],
+  "invitation.manage": ["admin", "ops", "coordinator"],
   "membership.end": ["admin", "ops"],
   "setting.update": ["admin"],
   "team.manage": ["principal", "coordinator"],
@@ -83,9 +85,20 @@ export function can(role: AppRole | null | undefined, capability: Capability): b
   return !!role && (CAPABILITIES[capability] as readonly AppRole[]).includes(role);
 }
 
+/**
+ * Roles a person may invite. Only the Platform Administrator can add FTSI office staff. The same rule
+ * is in app.can_invite().
+ */
+export function invitableRoles(role: AppRole): readonly AppRole[] {
+  if (role === "admin") return ALL_ROLES;
+  if (role === "ops") return ["mentor", ...SCHOOL_ROLES];
+  return role === "coordinator" ? ["pillar_lead", "teacher"] : [];
+}
+
 /** Pages inside a school workspace that are not open to every school role. */
 const RESTRICTED_SCHOOL_PAGES: Record<string, readonly SchoolRole[]> = {
   approvals: ["principal"],
+  setup: ["principal", "coordinator"],
   team: ["principal", "coordinator"],
   audit: ["principal", "coordinator", "pillar_lead"],
   lab: ["principal", "coordinator", "pillar_lead"],
