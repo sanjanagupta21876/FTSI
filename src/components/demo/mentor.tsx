@@ -100,7 +100,7 @@ export function MentorReviews() {
   const evidence = state.evidenceItems.filter((e) => ids.has(e.schoolId) && e.status === "added");
   return (
     <div className="space-y-6">
-      <PageHeader title="Review queue" description="Accept a record, or return it with a reason. Only accepted records count towards scorecards." breadcrumbs={[{ label: "Mentor workspace", href: "/mentor" }, { label: "Review queue" }]} />
+      <PageHeader title="Review queue" description="Accept a record, or return it with a reason. Only accepted records count towards scorecards." breadcrumbs={[{ label: "Schools", href: "/mentor" }, { label: "Review queue" }]} />
       <Tabs
         label="Review queue"
         items={[
@@ -186,7 +186,7 @@ export function MentorSchool({ schoolId }: { schoolId: string }) {
       <PageHeader
         title={school.name}
         description={`${school.board}, ${school.city}. Current stage: ${currentStageName(state, schoolId)}.`}
-        breadcrumbs={[{ label: "Mentor workspace", href: "/mentor" }, { label: school.name }]}
+        breadcrumbs={[{ label: "Schools", href: "/mentor" }, { label: school.name }]}
         actions={<><VisitActions schoolId={schoolId} /><Button asChild size="sm" variant="secondary"><Link href={`/school/${schoolId}`}>Open school dashboard</Link></Button><Button asChild size="sm"><Link href={`/mentor/schools/${schoolId}/check-ins/new`}>Record check-in</Link></Button></>}
       />
       <StatRow
@@ -242,7 +242,7 @@ export function MentorCheckIn({ schoolId }: { schoolId: string }) {
   const last = state.checkIns.filter((c) => c.schoolId === schoolId).sort((a, b) => b.heldOn.localeCompare(a.heldOn))[0];
   return (
     <div className="max-w-3xl space-y-6">
-      <PageHeader title="Record weekly check-in" description={school?.name} breadcrumbs={[{ label: "Mentor workspace", href: "/mentor" }, { label: school?.name ?? "School", href: `/mentor/schools/${schoolId}` }, { label: "Check-in" }]} />
+      <PageHeader title="Record weekly check-in" description={school?.name} breadcrumbs={[{ label: "Schools", href: "/mentor" }, { label: school?.name ?? "School", href: `/mentor/schools/${schoolId}` }, { label: "Check-in" }]} />
       {last && <Section title={`Previous check-in, ${formatDisplayDate(last.heldOn)}`}><p className="text-sm text-ink"><span className="text-ink-muted">Agreed next step: </span>{last.nextStep}</p></Section>}
       <Section title="This week">
         <ActionForm submitLabel="Save check-in" onDone={() => router.push(`/mentor/schools/${schoolId}`)} onSubmit={(v) => run("logCheckIn", { schoolId, heldOn: v.text("heldOn"), done: v.text("done"), due: v.text("due"), blocked: v.text("blocked"), nextStep: v.text("nextStep") })}>

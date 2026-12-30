@@ -36,7 +36,7 @@ export default function RootLayout({
   const demoEnabled = isDemoMode();
 
   return (
-    <html lang="en" className={inter.variable} style={demoEnabled ? ({ "--banner-height": "3rem" } as React.CSSProperties) : undefined}>
+    <html lang="en" className={inter.variable} style={demoEnabled ? ({ "--banner-height": "2.25rem" } as React.CSSProperties) : undefined}>
       <body className="min-h-screen bg-surface-subtle text-ink font-sans antialiased">
         {demoEnabled && <DemoBanner />}
         {children}

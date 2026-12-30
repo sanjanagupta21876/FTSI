@@ -566,3 +566,17 @@ export function schoolTasks(state: DemoState, session: DemoSession, schoolId: st
     (a, b) => Number(!!b.overdue) - Number(!!a.overdue) || (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"),
   );
 }
+
+/** Everything on the principal's Approvals page. */
+export function pendingApprovals(state: DemoState, schoolId: string): number {
+  const w = schoolWorkload(state, schoolId);
+  return w.activitiesToApprove + w.plansToApprove + state.scorecards.filter((s) => s.schoolId === schoolId && s.status === "ready" && !s.principalSignedAt).length;
+}
+
+/** Reports and evidence waiting for this mentor, across their schools. */
+export function pendingReviews(state: DemoState, session: DemoSession): number {
+  return visibleSchools(state, session).reduce((n, s) => {
+    const w = schoolWorkload(state, s.id);
+    return n + w.reportsToReview + w.evidenceToReview;
+  }, 0);
+}

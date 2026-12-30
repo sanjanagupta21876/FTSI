@@ -5,8 +5,8 @@ import { DemoShell } from "@/components/demo/shell";
 import { requireSchoolAccess } from "@/lib/auth/guards";
 import { createServerSupabaseClient } from "@/lib/database/server";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
-import { getSchoolNavItems } from "@/lib/navigation";
-import type { SchoolRole } from "@/lib/constants/roles";
+import { backToSchools, getSchoolNavItems } from "@/lib/navigation";
+import type { AppRole } from "@/lib/constants/roles";
 
 export default async function SchoolLayout({
   children,
@@ -60,13 +60,15 @@ export default async function SchoolLayout({
     .eq("id", schoolId)
     .maybeSingle();
 
-  const memberRole: SchoolRole =
-    session.schoolMemberships.find((m) => m.schoolId === schoolId)?.role ?? "coordinator";
+  // Access was checked above, so this only decides which menu to show. Teacher sees the least.
+  const role: AppRole =
+    session.schoolMemberships.find((m) => m.schoolId === schoolId)?.role ?? session.internalRoles[0] ?? "teacher";
 
   return (
     <AppShell
-      navItems={getSchoolNavItems(schoolId, memberRole)}
-      role={memberRole}
+      navItems={getSchoolNavItems(schoolId, role)}
+      role={role}
+      backHref={backToSchools(role)}
       workspaceLabel={school?.name ?? "School workspace"}
       userName={session.fullName}
       userEmail={session.email}

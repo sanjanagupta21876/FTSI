@@ -105,7 +105,7 @@ export function SchoolPillar({ schoolId, number }: P & { number: number }) {
   const advice = recommendations(state, schoolId, progress.pillars).find((r) => r.pillarNumber === number);
   return (
     <div className="space-y-6">
-      <PageHeader title={pillar.name} breadcrumbs={[{ label: "School dashboard", href: `/school/${schoolId}` }, { label: `Pillar ${number}` }]} actions={<BandLabel band={p.band} />} />
+      <PageHeader title={pillar.name} breadcrumbs={[{ label: "Home", href: `/school/${schoolId}` }, { label: `Pillar ${number}` }]} actions={<BandLabel band={p.band} />} />
       <StatRow items={[{ label: "Progress", value: score(p.score) }, { label: "Activities accepted", value: `${p.acceptedActivities} of ${p.plannedActivities}`, detail: "Planned to date" }, { label: "Evidence accepted", value: `${p.acceptedEvidence} of ${p.expectedEvidence}`, detail: "Expected by now" }]} />
       {advice && <Section title="Recommended action" action={<AddAction schoolId={schoolId} pillarNumber={number} title={advice.action} />}><p className="text-sm text-ink">{advice.gap}. {advice.action}</p></Section>}
       <Section title="Activities" flush><ActivityTable rows={state.activities.filter((a) => a.schoolId === schoolId && a.pillarNumber === number).sort(byDate)} /></Section>
@@ -189,10 +189,10 @@ export function SchoolPlan({ schoolId }: P) {
   const plans = state.annualPlans.filter((p) => p.schoolId === schoolId).sort((a, b) => b.version - a.version);
   const [picked, setPicked] = React.useState("");
   const plan = plans.find((p) => p.id === picked) ?? plans[0];
-  if (!plan) return <><PageHeader title="Annual plan" actions={canStart && <Button size="sm" onClick={() => announce(run("startPlan", { schoolId }))}>Start annual plan</Button>} /><Muted>No annual plan yet. Planning starts after the readiness baseline is locked.</Muted></>;
+  if (!plan) return <><PageHeader title="Year plan" actions={canStart && <Button size="sm" onClick={() => announce(run("startPlan", { schoolId }))}>Start annual plan</Button>} /><Muted>No annual plan yet. Planning starts after the readiness baseline is locked.</Muted></>;
   return (
     <div className="space-y-6">
-      <PageHeader title="Annual plan" description={`Version ${plan.version}. ${plan.decidedByName ? `Approved by ${plan.decidedByName} on ${formatDisplayDate(plan.decidedAt)}.` : ""}`} actions={<><StatusLabel status={plan.status} />{plan.status === "submitted" && can(session.role, "plan.decide") && <><ReasonButton label="Return" title="Return this plan?" onSubmit={(reason) => run("decidePlan", { id: plan.id, approve: false, reason })} /><Button size="sm" onClick={() => announce(run("decidePlan", { id: plan.id, approve: true }))}>Approve plan</Button></>}{canStart && <Button size="sm" variant="secondary" onClick={() => { if (announce(run("startPlan", { schoolId })).ok) setPicked(""); }}>Start a revision</Button>}</>} />
+      <PageHeader title="Year plan" description={`Version ${plan.version}. ${plan.decidedByName ? `Approved by ${plan.decidedByName} on ${formatDisplayDate(plan.decidedAt)}.` : ""}`} actions={<><StatusLabel status={plan.status} />{plan.status === "submitted" && can(session.role, "plan.decide") && <><ReasonButton label="Return" title="Return this plan?" onSubmit={(reason) => run("decidePlan", { id: plan.id, approve: false, reason })} /><Button size="sm" onClick={() => announce(run("decidePlan", { id: plan.id, approve: true }))}>Approve plan</Button></>}{canStart && <Button size="sm" variant="secondary" onClick={() => { if (announce(run("startPlan", { schoolId })).ok) setPicked(""); }}>Start a revision</Button>}</>} />
       {plan.returnReason && plan.status === "draft" && <Section title="Returned by the Principal"><p className="text-sm">{plan.returnReason}</p></Section>}
       {plans.length > 1 && <Select aria-label="Plan version" value={plan.id} onChange={(e) => setPicked(e.target.value)} className="sm:max-w-60">{plans.map((p) => <option key={p.id} value={p.id}>Version {p.version} ({p.status})</option>)}</Select>}
       {plan.status === "draft" && editor ? <Section title={`Edit version ${plan.version}`}><PlanForm key={plan.id} schoolId={schoolId} plan={plan} /></Section> : <>
