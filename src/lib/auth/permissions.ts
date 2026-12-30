@@ -1,4 +1,6 @@
 import {
+  ALL_ROLES,
+  SCHOOL_ROLES,
   isInternalRole,
   type AppRole,
   type InternalRole,
@@ -51,7 +53,7 @@ const CAPABILITIES = {
   "school.activate": ["ops"],
   "mentor.propose": ["ops"],
   "mentor.decide": ["programme"],
-  "invitation.manage": ["admin", "ops"],
+  "invitation.manage": ["admin", "ops", "coordinator"],
   "membership.end": ["admin", "ops"],
   "setting.update": ["admin"],
   "team.manage": ["principal", "coordinator"],
@@ -59,12 +61,17 @@ const CAPABILITIES = {
   "audit.sign": ["principal", "mentor"],
   "plan.edit": ["coordinator"],
   "plan.decide": ["principal"],
+  "task.close": ["principal", "coordinator", "pillar_lead", "teacher", "mentor", "ops"],
+  "task.assign": ["coordinator"],
+  "task.event": ["principal", "coordinator"],
   "calendar.block": ["principal", "coordinator"],
   "activity.create": ["coordinator", "pillar_lead", "teacher"],
   "activity.decide": ["principal"],
   "report.review": ["mentor"],
   "evidence.add": ["coordinator", "pillar_lead", "teacher"],
   "evidence.review": ["mentor"],
+  "help.write": ["coordinator", "mentor"],
+  "help.view": ["admin", "programme", "ops", "mentor", "principal", "coordinator"],
   "lab.log": ["coordinator", "pillar_lead"],
   "checkin.log": ["mentor"],
   "checkin.view": ["admin", "programme", "ops", "mentor", "principal", "coordinator"],
@@ -72,6 +79,8 @@ const CAPABILITIES = {
   "visit.agree": ["principal"],
   "action.create": ["mentor", "principal", "coordinator"],
   "recovery.manage": ["mentor", "coordinator"],
+  "year.goals": ["principal", "coordinator"],
+  "year.start": ["principal", "ops"],
   "scorecard.prepare": ["coordinator"],
   "scorecard.sign": ["principal", "mentor"],
   "scorecard.release": ["programme"],
@@ -83,13 +92,25 @@ export function can(role: AppRole | null | undefined, capability: Capability): b
   return !!role && (CAPABILITIES[capability] as readonly AppRole[]).includes(role);
 }
 
+/**
+ * Roles a person may invite. Only the Platform Administrator can add FTSI office staff. The same rule
+ * is in app.can_invite().
+ */
+export function invitableRoles(role: AppRole): readonly AppRole[] {
+  if (role === "admin") return ALL_ROLES;
+  if (role === "ops") return ["mentor", ...SCHOOL_ROLES];
+  return role === "coordinator" ? ["pillar_lead", "teacher"] : [];
+}
+
 /** Pages inside a school workspace that are not open to every school role. */
 const RESTRICTED_SCHOOL_PAGES: Record<string, readonly SchoolRole[]> = {
   approvals: ["principal"],
+  setup: ["principal", "coordinator"],
   team: ["principal", "coordinator"],
   audit: ["principal", "coordinator", "pillar_lead"],
   lab: ["principal", "coordinator", "pillar_lead"],
   scorecards: ["principal", "coordinator", "pillar_lead"],
+  "year-end": ["principal", "coordinator", "pillar_lead"],
   plan: ["principal", "coordinator", "pillar_lead"],
 };
 

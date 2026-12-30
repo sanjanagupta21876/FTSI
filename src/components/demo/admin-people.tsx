@@ -10,100 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { Table, Td } from "@/components/ui/table";
-import { Tabs } from "@/components/ui/tabs";
 import { can } from "@/lib/auth/permissions";
-import { ALL_ROLES, ROLE_META, SCHOOL_ROLES, isInternalRole, type AppRole } from "@/lib/constants/roles";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/dates";
 import { QUARTER_LABELS } from "@/lib/programme-year";
-import { ActionForm, ConfirmButton, Field, Muted, ReasonButton, Section, announce, score } from "@/components/shared/kit";
-import { useDemoSession } from "./shell";
-
-function InvitePerson() {
-  const { state, session, run } = useDemoSession();
-  const roles = session.role === "admin" ? ALL_ROLES : SCHOOL_ROLES;
-  const [role, setRole] = React.useState<AppRole>("teacher");
-  return (
-    <Modal title="Invite a person" description="Demo Mode records the invitation but does not send email." trigger={<Button size="sm">Invite person</Button>}>
-      {(close) => (
-        <ActionForm submitLabel="Record invitation" onDone={close} onSubmit={(v) => run("createInvitation", { fullName: v.text("fullName"), email: v.text("email"), role, schoolId: isInternalRole(role) ? null : v.text("schoolId") })}>
-          <Field label="Full name"><Input name="fullName" autoComplete="off" /></Field>
-          <Field label="Email" hint="Use a fictional address ending in .example for demonstrations."><Input name="email" type="email" autoComplete="off" /></Field>
-          <Field label="Role"><Select value={role} onChange={(e) => setRole(roles.find((r) => r === e.target.value) ?? "teacher")}>{roles.map((r) => <option key={r} value={r}>{ROLE_META[r].label}</option>)}</Select></Field>
-          {!isInternalRole(role) && <Field label="School"><Select name="schoolId">{state.schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>}
-        </ActionForm>
-      )}
-    </Modal>
-  );
-}
-
-export function AdminUsers() {
-  const { state, run } = useDemoSession();
-  const [query, setQuery] = React.useState("");
-  const school = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "Merapath";
-  const people = state.users
-    .flatMap((u) => [
-      ...u.internalRoles.map((role) => ({ key: `${u.id}-${role}`, u, role: role as AppRole, scope: "Merapath", m: null })),
-      ...u.memberships.map((m) => ({ key: m.id, u, role: m.role as AppRole, scope: school(m.schoolId), m })),
-    ])
-    .filter((p) => `${p.u.fullName} ${p.u.email} ${ROLE_META[p.role].label} ${p.scope}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const pending = state.invitations.filter((i) => i.status === "pending").length;
-  return (
-    <div className="space-y-6">
-      <PageHeader title="People and invitations" description="Staff access across Merapath and schools. Students never have accounts." actions={<InvitePerson />} />
-      <Tabs
-        label="People and invitations"
-        items={[
-          {
-            value: "people", label: "People",
-            content: (
-              <div className="space-y-4">
-                <Input aria-label="Search people" placeholder="Search by name, role or school" value={query} onChange={(e) => setQuery(e.target.value)} className="sm:max-w-sm" />
-                <Section title={`${people.length} access records`} flush>
-                  <Table caption="People" empty="Nobody matches this search." head={["Name", "Role", "Workspace", "Status", { label: "Action", right: true }]}>
-                    {people.map(({ key, u, role, scope, m }) => (
-                      <tr key={key}>
-                        <Td><p className="font-medium text-ink">{u.fullName}</p><p className="text-xs">{u.email}</p></Td>
-                        <Td>{ROLE_META[role].label}</Td><Td>{scope}</Td><Td><StatusLabel status={m?.status ?? "active"} /></Td>
-                        <Td right>{m?.status === "active" && <ReasonButton label="End access" title={`End access for ${u.fullName}?`} description="The person loses access to this school immediately. Their past records are kept." variant="ghost" onSubmit={(reason) => run("endMembership", { userId: u.id, membershipId: m.id, reason })} />}</Td>
-                      </tr>
-                    ))}
-                  </Table>
-                </Section>
-              </div>
-            ),
-          },
-          {
-            value: "invitations", label: "Invitations", count: pending,
-            content: (
-              <Section title="Invitations" description="In live use the invited person opens a single-use link. Here, acceptance is simulated so the next step can be shown." flush>
-                <Table caption="Invitations" empty="No invitations." head={["Person", "Role", "Workspace", "Expires", "Status", { label: "Action", right: true }]}>
-                  {state.invitations.map((i) => (
-                    <tr key={i.id}>
-                      <Td><p className="font-medium text-ink">{i.fullName}</p><p className="text-xs">{i.email}</p></Td>
-                      <Td>{ROLE_META[i.role].label}</Td><Td>{school(i.schoolId)}</Td><Td>{formatDisplayDate(i.expiresAt)}</Td>
-                      <Td><StatusLabel status={i.status} /></Td>
-                      <Td right>
-                        {i.status === "pending" && (
-                          <div className="flex flex-wrap justify-end gap-2">
-                            <ConfirmButton label="Revoke" title={`Revoke the invitation for ${i.fullName}?`} description="The person can no longer join with it." onConfirm={() => run("revokeInvitation", { id: i.id })} />
-                            <Button size="sm" variant="secondary" onClick={() => announce(run("simulateAcceptance", { id: i.id }))}>Simulate acceptance</Button>
-                          </div>
-                        )}
-                      </Td>
-                    </tr>
-                  ))}
-                </Table>
-              </Section>
-            ),
-          },
-        ]}
-      />
-    </div>
-  );
-}
+import { ActionButton, ActionForm, Field, Muted, ReasonButton, Section, score } from "@/components/shared/kit";
+import { useWorkspace } from "@/components/workspace/context";
 
 export function AdminScorecards() {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const release = can(session.role, "scorecard.release");
   const name = (id: string) => state.schools.find((s) => s.id === id)?.name ?? "";
   const signed = state.scorecards.filter((s) => s.status === "signed");
@@ -126,7 +40,7 @@ export function AdminScorecards() {
                 </div>
                 <div className="flex gap-2">
                   <Button asChild size="sm" variant="secondary"><Link href={`/school/${s.schoolId}/scorecards/${s.period}`}>Review</Link></Button>
-                  {release ? <Button size="sm" onClick={() => announce(run("releaseScorecard", { id: s.id }))}>Release</Button> : <Badge variant="attention">Awaiting Director</Badge>}
+                  {release ? <ActionButton size="sm" onAction={() => run("releaseScorecard", { id: s.id })}>Release</ActionButton> : <Badge variant="attention">Awaiting Director</Badge>}
                 </div>
               </li>
             ))}
@@ -149,11 +63,30 @@ export function AdminScorecards() {
   );
 }
 
+/** The weights behind every pillar score. They are a proposal until someone saves them here. */
+function Weighting() {
+  const { state, run } = useWorkspace();
+  const w = state.weights;
+  return (
+    <Section title={w.confirmed ? "Progress weighting" : "Proposed weighting"} description="How a pillar's score is made. The three weights add up to 100. A prepared scorecard keeps the weights it was made with.">
+      <ActionForm key={`${w.delivery}-${w.evidence}-${w.targets}`} submitLabel={w.confirmed ? "Save weighting" : "Confirm weighting"} onSubmit={(v) => run("saveWeights", { delivery: v.number("delivery"), evidence: v.number("evidence"), targets: v.number("targets") })}>
+        {!w.confirmed && <p className="text-sm text-ink">Schools see the words “Proposed weighting” until you confirm.</p>}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Activities"><Input type="number" inputMode="numeric" min={0} max={100} name="delivery" defaultValue={w.delivery} /></Field>
+          <Field label="Evidence"><Input type="number" inputMode="numeric" min={0} max={100} name="evidence" defaultValue={w.evidence} /></Field>
+          <Field label="Targets"><Input type="number" inputMode="numeric" min={0} max={100} name="targets" defaultValue={w.targets} /></Field>
+        </div>
+      </ActionForm>
+    </Section>
+  );
+}
+
 export function AdminSettings() {
-  const { state, run } = useDemoSession();
+  const { state, run, isDemo } = useWorkspace();
   return (
     <div className="max-w-4xl space-y-6">
       <PageHeader title="Settings" description="Programme rules used across every school." />
+      <Weighting />
       <Section title="Programme rules" flush>
         <ul className="divide-y divide-border">
           {state.settings.map((s) => (
@@ -163,7 +96,7 @@ export function AdminSettings() {
                 <p className="text-xs text-ink-muted">{s.description}</p>
                 <p className="mt-1.5 text-sm text-ink">{s.value}</p>
               </div>
-              {s.key === "programme_version" ? (
+              {isDemo && s.key === "programme_version" ? (
                 <Modal title={`Change ${s.label.toLowerCase()}`} trigger={<Button size="sm" variant="secondary">Change</Button>}>
                   {(close) => (
                     <ActionForm submitLabel="Save setting" onDone={close} onSubmit={(v) => run("updateSetting", { key: s.key, value: v.text("value") })}>
@@ -171,7 +104,7 @@ export function AdminSettings() {
                     </ActionForm>
                   )}
                 </Modal>
-              ) : <Badge variant="neutral">Fixed in Release 1</Badge>}
+              ) : <Badge variant="neutral">Fixed</Badge>}
             </li>
           ))}
         </ul>
@@ -181,7 +114,7 @@ export function AdminSettings() {
 }
 
 export function AdminAuditLog() {
-  const { state } = useDemoSession();
+  const { state } = useWorkspace();
   const [query, setQuery] = React.useState("");
   const [school, setSchool] = React.useState("all");
   const name = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "Platform";

@@ -1,10 +1,9 @@
-import { notFound } from "next/navigation";
-import { SchoolScorecards } from "@/components/demo/school";
+import { SchoolScorecards } from "@/components/workspace/school-scorecards";
 import { isDemoMode } from "@/lib/env";
+import { LiveSchool } from "@/lib/workspace/live/pages";
 
-/** Available in Demo Mode. The live version is not connected to the database yet. */
 export default async function Page({ params }: { params: Promise<{ schoolId: string }> }) {
   const p = await params;
-  if (!isDemoMode()) notFound();
-  return <SchoolScorecards schoolId={p.schoolId} />;
+  const screen = <SchoolScorecards schoolId={p.schoolId} />;
+  return isDemoMode() ? screen : <LiveSchool schoolId={p.schoolId} page="scorecards">{screen}</LiveSchool>;
 }

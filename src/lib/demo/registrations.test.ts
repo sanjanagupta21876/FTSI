@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { DEMO_TODAY } from "@/lib/demo/clock";
 import { execute, submitRegistration } from "@/lib/demo/engine";
 import { createInitialDemoState } from "@/lib/demo/seed";
-import type { DemoSession, DemoState } from "@/lib/demo/types";
+import type { ActingAs, WorkspaceState } from "@/lib/workspace/types";
 import { newId } from "@/lib/utils";
 import { findDuplicates } from "@/features/registrations/duplicates";
 import { TRAP_MESSAGE, registrationSchema } from "@/features/registrations/schema";
 import { isReference, referenceOf, type RegistrationSubmission } from "@/features/registrations/types";
 
-const ops: DemoSession = { userId: "u-ops", role: "ops", schoolId: null };
+const ops: ActingAs = { userId: "u-ops", role: "ops", schoolId: null };
 const form = (over: Partial<RegistrationSubmission> = {}): RegistrationSubmission => ({
   id: newId(), trap: "", schoolName: "Test Valley School", board: "CBSE", city: "Sampletown", state: "Sample State", udiseCode: "00000000999",
   lowestClass: 1, highestClass: 12, studentCount: 800, teacherCount: 40, principalName: "Sample Principal", principalEmail: "Principal@valley.example",
@@ -19,7 +19,7 @@ const problem = (over: Partial<RegistrationSubmission>) => {
   const result = registrationSchema(DEMO_TODAY).full.safeParse(form(over));
   return result.success ? null : result.error.issues[0]?.message;
 };
-const doAs = (state: DemoState, session: DemoSession, ...command: [Parameters<typeof execute>[1], never]) => execute({ ...state, session }, ...command);
+const doAs = (state: WorkspaceState, session: ActingAs, ...command: [Parameters<typeof execute>[1], never]) => execute({ ...state, session }, ...command);
 
 describe("registration form rules", () => {
   it("accepts a complete form, with or without a UDISE code", () => {
@@ -86,7 +86,7 @@ describe("registrations in Demo Mode", () => {
   it("is closed to everyone but Admin and Operations", () => {
     const state = createInitialDemoState();
     const input = { id: state.registrations[0]!.id, isDifferentSchool: false } as never;
-    for (const session of [{ userId: "u-director", role: "programme", schoolId: null }, { userId: "u-h-principal", role: "principal", schoolId: "sch-horizon" }] as DemoSession[])
+    for (const session of [{ userId: "u-director", role: "programme", schoolId: null }, { userId: "u-h-principal", role: "principal", schoolId: "sch-horizon" }] as ActingAs[])
       expect(doAs(state, session, "approveRegistration", input).outcome.ok).toBe(false);
   });
   it("keeps the reason when it declines, and does not decide twice", () => {

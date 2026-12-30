@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Award,
+  GraduationCap,
   Bell,
   Building2,
   Calendar,
@@ -23,6 +24,7 @@ import {
   Inbox,
   LayoutDashboard,
   ListChecks,
+  ListTodo,
   LogOut,
   Menu,
   MessageSquareText,
@@ -38,6 +40,7 @@ import { MESSAGES } from "@/lib/messages";
 import { getBottomNavItems } from "@/lib/navigation";
 import { ROLE_META, type AppRole, type WorkspaceOption } from "@/lib/constants/roles";
 import { signOutAction } from "@/features/auth/actions";
+import { clearAllDrafts } from "@/lib/form-draft";
 
 export type NavIconKey =
   | "dashboard"
@@ -46,6 +49,7 @@ export type NavIconKey =
   | "mentors"
   | "users"
   | "scorecards"
+  | "year-end"
   | "settings"
   | "audit-log"
   | "reviews"
@@ -56,6 +60,7 @@ export type NavIconKey =
   | "calendar"
   | "activities"
   | "approvals"
+  | "tasks"
   | "evidence"
   | "lab"
   | "actions"
@@ -70,6 +75,7 @@ const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>>
   mentors: UserCheck,
   users: Users,
   scorecards: Award,
+  "year-end": GraduationCap,
   settings: Settings,
   "audit-log": History,
   reviews: FileCheck2,
@@ -80,6 +86,7 @@ const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>>
   calendar: Calendar,
   activities: Activity,
   approvals: CheckSquare,
+  tasks: ListTodo,
   evidence: ListChecks,
   lab: FlaskConical,
   actions: MessageSquareText,
@@ -202,7 +209,7 @@ export function AppShell({
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-surface focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-primary focus:shadow-lg">
         Skip to content
       </a>
-      <form ref={signOutForm} action={onSignOut ?? signOutAction} hidden />
+      <form ref={signOutForm} action={onSignOut ?? signOutAction} onSubmit={clearAllDrafts} hidden />
 
       <aside className="no-print hidden border-r border-border bg-surface lg:sticky lg:top-[var(--banner-height,0px)] lg:flex lg:h-[calc(100dvh-var(--banner-height,0px))] lg:flex-col">
         <Link href={homeHref} className="flex h-14 shrink-0 items-center gap-2.5 px-4">

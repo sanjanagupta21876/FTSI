@@ -1,14 +1,14 @@
-import type { DemoClassSection, DemoSchool, DemoUser } from "../types";
+import type { ClassSectionRecord, SchoolRecord, UserRecord } from "@/lib/workspace/types";
 import type { SchoolRole } from "@/lib/constants/roles";
-import { ONBOARDING_ITEMS } from "./reference";
+import { ONBOARDING_ITEMS } from "@/lib/workspace/reference";
 
 /** Fictional people and schools. Every address uses the reserved .example domain. */
 const merapath = (
   id: string,
   fullName: string,
   phoneEnd: string,
-  role: DemoUser["internalRoles"][number],
-): DemoUser => ({
+  role: UserRecord["internalRoles"][number],
+): UserRecord => ({
   id,
   fullName,
   email: `${fullName.replace(/^Dr\. /, "").toLowerCase().replace(/ /g, ".")}@merapath.example`,
@@ -25,7 +25,7 @@ const staff = (
   schoolId: string,
   role: SchoolRole,
   startsOn = "2026-04-01",
-): DemoUser => ({
+): UserRecord => ({
   id,
   fullName,
   email: `${fullName.toLowerCase().replace(/ /g, ".")}@${schoolId.replace("sch-", "")}.example`,
@@ -36,7 +36,7 @@ const staff = (
   isActive: true,
 });
 
-export const USERS: DemoUser[] = [
+export const USERS: UserRecord[] = [
   merapath("u-admin", "Ananya Kulkarni", "01", "admin"),
   merapath("u-director", "Rajeshwari Nair", "02", "programme"),
   merapath("u-ops", "Vikram Deshmukh", "03", "ops"),
@@ -86,7 +86,7 @@ function onboarding(schoolId: string, completedOn: string, pending: string[] = [
 }
 
 /** Sections written as "6A": [girls, boys]. Totals are the only student data held. */
-function sections(schoolId: string, rows: Record<string, [number, number]>): DemoClassSection[] {
+function sections(schoolId: string, rows: Record<string, [number, number]>): ClassSectionRecord[] {
   return Object.entries(rows).map(([name, [girlsCount, boysCount]]) => ({
     id: `cs-${schoolId}-${name}`,
     schoolId,
@@ -98,11 +98,11 @@ function sections(schoolId: string, rows: Record<string, [number, number]>): Dem
 }
 
 function school(
-  base: Omit<DemoSchool, "studentCount" | "sessionLabel" | "sessionStartsOn" | "sessionEndsOn" | "clubChapters" | "pillarLeads"> & {
+  base: Omit<SchoolRecord, "studentCount" | "sessionLabel" | "sessionStartsOn" | "sessionEndsOn" | "clubChapters" | "pillarLeads"> & {
     leads?: Record<number, string>;
     clubs?: Array<[name: string, championId: string, day: string]>;
   },
-): DemoSchool {
+): SchoolRecord {
   const { leads = {}, clubs = [], ...rest } = base;
   return {
     ...rest,
@@ -125,7 +125,7 @@ function school(
   };
 }
 
-export const SCHOOLS: DemoSchool[] = [
+export const SCHOOLS: SchoolRecord[] = [
   school({
     id: "sch-horizon",
     name: "Horizon Public School",

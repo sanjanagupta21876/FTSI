@@ -30,7 +30,10 @@ const STATUS_MAP: Record<
 
   added: { label: "In review", variant: "primary" },
   missing: { label: "Missing", variant: "neutral" },
-  pending: { label: "Pending", variant: "attention" },
+  pending: { label: "Waiting", variant: "attention" },
+  prepared: { label: "Not sent", variant: "attention" },
+  expired: { label: "Expired", variant: "danger" },
+  revoked: { label: "Cancelled", variant: "neutral" },
   completed: { label: "Completed", variant: "success" },
   waived: { label: "Waived", variant: "neutral" },
 

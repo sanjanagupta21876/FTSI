@@ -3,20 +3,21 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { WorkspaceProvider } from "@/components/workspace/context";
 import { AppShell } from "@/components/shared/app-shell";
 import { NoPermissionState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { adminSectionFromPath, canOpenAdminSection, canOpenSchoolPage } from "@/lib/auth/permissions";
 import { ROLE_META } from "@/lib/constants/roles";
-import { canAccessSchool, homePath, pendingApprovals, pendingReviews } from "@/lib/demo/selectors";
+import { canAccessSchool, homePath, pendingApprovals, pendingReviews } from "@/lib/workspace/selectors";
 import { useDemo } from "@/lib/demo/store";
 import { clearAllDrafts } from "@/lib/form-draft";
-import type { DemoSession, DemoState } from "@/lib/demo/types";
+import type { ActingAs, WorkspaceState } from "@/lib/workspace/types";
 import { backToSchools, getInternalNavItems, getMentorNavItems, getSchoolNavItems } from "@/lib/navigation";
 import { NoticeHost, PageSkeleton } from "@/components/shared/kit";
 
 /** Same decision for every demo route, including addresses typed by hand. */
-export function demoRouteAccess(state: DemoState, session: DemoSession, pathname: string): boolean {
+export function demoRouteAccess(state: WorkspaceState, session: ActingAs, pathname: string): boolean {
   const [area, id, page = ""] = pathname.split("/").filter(Boolean);
   switch (area) {
     case "admin":
@@ -30,7 +31,7 @@ export function demoRouteAccess(state: DemoState, session: DemoSession, pathname
   }
 }
 
-function navFor(state: DemoState, session: DemoSession, pathname: string) {
+function navFor(state: WorkspaceState, session: ActingAs, pathname: string) {
   const [area, id] = pathname.split("/").filter(Boolean);
   const schoolId = area === "school" && id ? id : session.schoolId;
   if (schoolId) return getSchoolNavItems(schoolId, session.role, session.role === "principal" ? { approvals: pendingApprovals(state, schoolId) } : {});
@@ -39,7 +40,7 @@ function navFor(state: DemoState, session: DemoSession, pathname: string) {
 }
 
 export function DemoShell({ children }: { children: React.ReactNode }) {
-  const { state, isReady, session, user, signOut } = useDemo();
+  const { state, isReady, session, user, run, signOut } = useDemo();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -67,6 +68,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
   const school = state.schools.find((s) => s.id === schoolId);
 
   return (
+    <WorkspaceProvider value={{ state, session, user, run, isDemo: true }}>
     <AppShell
       navItems={navFor(state, session, allowed ? pathname : "")}
       backHref={allowed && area === "school" ? backToSchools(session.role) : undefined}
@@ -93,12 +95,6 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
       )}
       <NoticeHost note="Demo data, saved in this browser only." />
     </AppShell>
+    </WorkspaceProvider>
   );
-}
-
-/** Narrow a page to a signed-in persona. DemoShell has already refused everyone else. */
-export function useDemoSession() {
-  const demo = useDemo();
-  if (!demo.session || !demo.user) throw new Error("Demo pages must be rendered inside DemoShell.");
-  return { ...demo, session: demo.session, user: demo.user };
 }

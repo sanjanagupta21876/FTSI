@@ -5,7 +5,8 @@ import { MfaForm } from "@/features/auth/components/mfa-form";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/database/server";
 
-export default async function MfaPage() {
+export default async function MfaPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const { next } = await searchParams;
   const configured = isSupabaseConfigured();
   let factors: Array<{ id: string; friendlyName: string }> = [];
 
@@ -33,7 +34,7 @@ export default async function MfaPage() {
       {!configured && <ConfigBanner />}
       <Card>
         <CardContent className="p-6 sm:p-7">
-          <MfaForm factors={factors} supabaseConfigured={configured} />
+          <MfaForm factors={factors} supabaseConfigured={configured} next={next} />
         </CardContent>
       </Card>
     </div>

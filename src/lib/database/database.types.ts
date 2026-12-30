@@ -109,11 +109,19 @@ export interface Database {
           status: "prospect" | "onboarding" | "active" | "paused" | "closed";
           timezone: string;
           registered_on: string;
+          launch_on: string | null;
+          activated_on: string | null;
         }
       >;
       academic_sessions: TableDef<
         SchoolScopedCols & {
           label: string;
+          next_goals: string[];
+          previous_id: string | null;
+          checked_at: string | null;
+          checked_by: string | null;
+          closed_at: string | null;
+          closed_reason: string | null;
           starts_on: string;
           ends_on: string;
           status: "planned" | "active" | "closed";
@@ -193,6 +201,52 @@ export interface Database {
           description: string;
         }
       >;
+      task_templates: TableDef<
+        AuditCols & {
+          version: string;
+          pillar_id: string | null;
+          task_id: string;
+          activity_code: string | null;
+          action: string;
+          output: string | null;
+          software_role: string;
+          repeats: string;
+          priority: string;
+          depends_on_advisory: string | null;
+          class_group: string | null;
+          event: string | null;
+          days_after_start: number | null;
+        }
+      >;
+      plan_steps: TableDef<
+        SchoolScopedCols & {
+          plan_id: string;
+          template_id: string;
+          occurrence: number;
+          status: "planned" | "not_this_year";
+          planned_on: string | null;
+          class_section_ids: string[];
+          teacher_id: string | null;
+          reason: string | null;
+        }
+      >;
+      school_tasks: TableDef<
+        SchoolScopedCols & {
+          session_id: string;
+          template_id: string;
+          occurrence_key: string;
+          starts_on: string;
+          due_on: string;
+          owner_id: string | null;
+          owner_chosen: boolean;
+          status: "open" | "done" | "not_needed";
+          reason: string | null;
+          closed_by_plan: boolean;
+          closed_at: string | null;
+          closed_by: string | null;
+          history: Array<{ at: string; text: string }>;
+        }
+      >;
       activity_templates: TableDef<
         AuditCols & {
           pillar_id: string;
@@ -202,6 +256,8 @@ export interface Database {
           suggested_month: number | null;
           support_level: "guide" | "assist" | "deliver";
           description: string;
+          code: string | null;
+          windows: Array<[number, number]>;
         }
       >;
       capsules: TableDef<
@@ -244,6 +300,7 @@ export interface Database {
           visit_on: string | null;
           due_on: string | null;
           gaps: string[];
+          gap_pillars: number[];
           return_reason: string | null;
           signed_by_principal_id: string | null;
           signed_by_principal_at: string | null;
@@ -300,6 +357,15 @@ export interface Database {
           return_reason: string | null;
         }
       >;
+      plan_suggestions: TableDef<
+        SchoolScopedCols & {
+          session_id: string;
+          pillar_id: string;
+          source: "audit" | "activity" | "scorecard";
+          text: string;
+          status: "open" | "used" | "dismissed";
+        }
+      >;
       plan_targets: TableDef<
         SchoolScopedCols & {
           plan_id: string;
@@ -315,12 +381,17 @@ export interface Database {
           type: string;
           title: string;
           objective: string;
+          expected_outcome: string;
+          linked_pillars: number[];
+          updates: Array<{ id: string; at: string; byName: string; text: string }>;
           planned_on: string;
           start_time: string | null;
           venue: string | null;
           teacher_id: string;
           support_level: "guide" | "assist" | "deliver";
           capsule_id: string | null;
+          template_id: string | null;
+          occurrence: number | null;
           is_staff_or_parent: boolean;
           clash_override_reason: string | null;
           status:
@@ -352,6 +423,18 @@ export interface Database {
           not_needed_reason: string | null;
         }
       >;
+      activity_improvements: TableDef<
+        SchoolScopedCols & {
+          activity_id: string;
+          template_id: string | null;
+          activity_type: string;
+          text: string;
+          proposed_side: "school" | "mentor";
+          proposed_by: string;
+          agreed_by: string | null;
+          agreed_at: string | null;
+        }
+      >;
       activity_reports: TableDef<
         SchoolScopedCols & {
           activity_id: string;
@@ -367,6 +450,8 @@ export interface Database {
           rating: number | null;
           quiz_average: number | null;
           quiz_respondents: number | null;
+          photo_links: string[];
+          photo_consent: boolean;
           due_on: string;
           first_submitted_at: string | null;
           submitted_at: string | null;
@@ -386,6 +471,15 @@ export interface Database {
           scan_status: "pending" | "clean" | "blocked";
         }
       >;
+      help_messages: TableDef<
+        SchoolScopedCols & {
+          activity_id: string | null;
+          pillar_id: string | null;
+          side: "school" | "mentor";
+          author_id: string;
+          text: string;
+        }
+      >;
       evidence_items: TableDef<
         SchoolScopedCols & {
           session_id: string;
@@ -399,6 +493,8 @@ export interface Database {
           has_student_media: boolean;
           consent_confirmed: boolean;
           status: "added" | "accepted" | "returned";
+          link_broken_at: string | null;
+          link_broken_by: string | null;
           review_note: string | null;
           reviewed_by: string | null;
           reviewed_at: string | null;
@@ -448,6 +544,7 @@ export interface Database {
       actions: TableDef<
         SchoolScopedCols & {
           source_type: "audit" | "check_in" | "visit" | "scorecard" | "manual";
+          pillar_id: string | null;
           source_id: string | null;
           title: string;
           owner_id: string;
@@ -473,7 +570,7 @@ export interface Database {
       indicator_entries: TableDef<
         SchoolScopedCols & {
           session_id: string;
-          quarter: "q1" | "q2" | "q3" | "q4";
+          quarter: "start" | "q1" | "q2" | "q3" | "q4";
           key: string;
           numerator: number;
           denominator: number | null;
@@ -488,6 +585,9 @@ export interface Database {
           period: "start" | "q1" | "q2" | "q3" | "q4";
           version: number;
           status: "draft" | "ready" | "signed" | "released";
+          snapshot: Json | null;
+          prepared_by: string | null;
+          prepared_at: string | null;
           answers: Json;
           return_reason: string | null;
           correction_reason: string | null;
@@ -606,6 +706,15 @@ export interface Database {
       rpc_add_registration_note: { Args: { p_id: string; p_text: string }; Returns: undefined };
       rpc_set_registration_status: { Args: { p_id: string; p_status: string; p_reason?: string }; Returns: undefined };
       rpc_approve_registration: { Args: { p_id: string; p_is_different_school: boolean }; Returns: string };
+      rpc_store_scorecard: { Args: { p_actor: string; p: Json }; Returns: string };
+      rpc_run_daily: { Args: Record<string, never>; Returns: Json };
+      rpc_claim_digests: { Args: { p_limit: number }; Returns: Array<{ user_id: string; email: string; full_name: string; ids: string[]; items: Array<{ title: string; path: string }> }> };
+      rpc_release_digest: { Args: { p_ids: string[] }; Returns: undefined };
+      rpc_run: { Args: { p_name: string; p: Json }; Returns: string };
+      rpc_create_invitation: { Args: { p_role: string; p_school_id: string | null; p_email: string; p_full_name: string; p_token_hash: string }; Returns: string };
+      rpc_resend_invitation: { Args: { p_id: string; p_token_hash: string }; Returns: undefined };
+      rpc_accept_invitation: { Args: { p_token: string; p_full_name?: string }; Returns: Json };
+      rpc_read_invitation: { Args: { p_token: string }; Returns: Json };
       rpc_get_shared_settings: { Args: Record<string, never>; Returns: Json };
     };
     Enums: Record<string, never>;

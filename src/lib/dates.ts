@@ -39,6 +39,11 @@ export function addPlainDays(date: string, days: number): string {
   return formatPlainDate(d);
 }
 
+/** Monday of the week that holds a plain date. */
+export function weekStart(date: string): string {
+  return addPlainDays(date, -((parsePlainDate(date).getUTCDay() + 6) % 7));
+}
+
 export function isHoliday(dateStr: string, holidays: HolidayBlock[]): boolean {
   return holidays.some((h) => dateStr >= h.startsOn && dateStr <= h.endsOn);
 }

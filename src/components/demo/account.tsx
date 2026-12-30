@@ -6,15 +6,14 @@ import { Bell } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/states";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROLE_META } from "@/lib/constants/roles";
 import { formatDisplayDateTime } from "@/lib/dates";
-import { homePath, listPersonas, type Persona } from "@/lib/demo/selectors";
+import { homePath, listPersonas, type Persona } from "@/lib/workspace/selectors";
 import { useDemo } from "@/lib/demo/store";
 import { cn } from "@/lib/utils";
-import { ActionForm, Facts, Field, PageSkeleton, Section, announce } from "@/components/shared/kit";
-import { useDemoSession } from "./shell";
+import { ActionButton, ActionForm, Facts, Field, PageSkeleton, Section } from "@/components/shared/kit";
+import { useWorkspace } from "@/components/workspace/context";
 
 /** Demo sign-in. There are no passwords: each account is a fictional person with one role. */
 export function DemoSignIn() {
@@ -80,7 +79,7 @@ export function DemoSignIn() {
 }
 
 export function DemoProfile() {
-  const { state, session, user, run } = useDemoSession();
+  const { state, session, user, run } = useWorkspace();
   const school = state.schools.find((s) => s.id === session.schoolId);
   return (
     <div className="max-w-3xl space-y-6">
@@ -115,7 +114,7 @@ export function DemoProfile() {
 }
 
 export function DemoNotifications() {
-  const { state, user, run } = useDemoSession();
+  const { state, user, run } = useWorkspace();
   const items = state.notifications.filter((n) => n.userId === user.id);
   const unread = items.filter((n) => !n.readAt).length;
   return (
@@ -123,7 +122,7 @@ export function DemoNotifications() {
       <PageHeader
         title="Notifications"
         description="In-app messages for this demo account. No email or text message is sent."
-        actions={unread > 0 && <Button variant="secondary" size="sm" onClick={() => announce(run("markNotificationsRead", {}))}>Mark all as read</Button>}
+        actions={unread > 0 && <ActionButton variant="secondary" size="sm" onAction={() => run("markNotificationsRead", {})}>Mark all as read</ActionButton>}
       />
       {items.length === 0 ? (
         <EmptyState icon={<Bell className="h-5 w-5" />} title="You are up to date" description="Approvals, returned work and releases that concern you will appear here." />
@@ -137,7 +136,7 @@ export function DemoNotifications() {
               </div>
               <div className="flex items-center gap-2">
                 {n.priority === "high" && !n.readAt && <Badge variant="attention">Action needed</Badge>}
-                {!n.readAt && <Button variant="ghost" size="sm" onClick={() => announce(run("markNotificationsRead", { id: n.id }))}>Mark as read</Button>}
+                {!n.readAt && <ActionButton variant="ghost" size="sm" onAction={() => run("markNotificationsRead", { id: n.id })}>Mark as read</ActionButton>}
               </div>
             </li>
           ))}

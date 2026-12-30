@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ActionForm, Field, Section } from "@/components/shared/kit";
 import { PageHeader } from "@/components/shared/page-header";
 import { PillarMark } from "@/components/shared/pillar-mark";
@@ -50,10 +51,10 @@ function ClubButton({ team, actions, club }: Props & { club?: Club }) {
   );
 }
 
-export function TeamPage({ team, actions, canEdit }: Props & { canEdit: boolean }) {
+export function TeamPage({ team, actions, canEdit, invitations, stepsLeft = 0 }: Props & { canEdit: boolean; invitations?: React.ReactNode; /** Setup steps the school has not finished. */ stepsLeft?: number }) {
   return (
     <div className="space-y-6">
-      <PageHeader title="Team and classes" description={`FTSI Mentor: ${team.mentorName ?? "Not assigned"}`} />
+      <PageHeader title="Team and classes" description={`FTSI Mentor: ${team.mentorName ?? "Not assigned"}`} actions={canEdit && stepsLeft > 0 && <Button asChild size="sm" variant="secondary"><Link href={`/school/${team.schoolId}/setup`}>Finish setup ({stepsLeft} left)</Link></Button>} />
       <Tabs
         label="Team and classes"
         items={[
@@ -64,6 +65,7 @@ export function TeamPage({ team, actions, canEdit }: Props & { canEdit: boolean 
               </Table>
             </Section>
           ) },
+          ...(invitations ? [{ value: "invitations", label: "Invitations", content: invitations }] : []),
           { value: "leads", label: "Pillar leads", content: (
             <Section title="Pillar leads" flush>
               <Table caption="Pillar leads" head={["Pillar", "Lead", ...(canEdit ? [{ label: "Action", right: true, hidden: true }] : [])]}>

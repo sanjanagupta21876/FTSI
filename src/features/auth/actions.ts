@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from "@/lib/database/server";
 import { fail, mapPgError, ok, type ActionResult } from "@/lib/errors";
 import { getAppUrl } from "@/lib/env";
 import { logServerError } from "@/lib/logging";
+import { safeNext } from "./next";
 import {
   mfaVerifySchema,
   resetPasswordRequestSchema,
@@ -40,6 +41,10 @@ export async function signInAction(
     return fail("UNAUTHENTICATED", "Incorrect email or password.");
   }
 
+  const next = safeNext(parsed.data.next);
+  // An invitation is added first. FTSI staff then complete two-step sign-in before any work page opens.
+  if (next.startsWith("/invite/")) return ok({ redirectTo: next });
+
   // Check if user holds an internal role requiring MFA (Blueprint Section 6.1)
   const { data: internalRoles } = await supabase
     .from("internal_roles")
@@ -55,7 +60,7 @@ export async function signInAction(
   }
 
   revalidatePath("/", "layout");
-  return ok({ redirectTo: "/workspaces" });
+  return ok({ redirectTo: next });
 }
 
 export async function requestPasswordResetAction(
@@ -74,7 +79,7 @@ export async function requestPasswordResetAction(
   }
 
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${getAppUrl()}/sign-in?reset=1`,
+    redirectTo: `${getAppUrl()}/auth/confirm`,
   });
 
   if (error) {
@@ -111,7 +116,7 @@ export async function verifyMfaCodeAction(
   }
 
   revalidatePath("/", "layout");
-  return ok({ redirectTo: "/workspaces" });
+  return ok({ redirectTo: safeNext(parsed.data.next) });
 }
 
 export async function updateMyProfileAction(

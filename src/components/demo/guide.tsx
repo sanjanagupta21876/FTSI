@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useDemo } from "@/lib/demo/store";
-import type { DemoSession } from "@/lib/demo/types";
+import type { ActingAs } from "@/lib/workspace/types";
 
-const admin: DemoSession = { userId: "u-admin", role: "admin", schoolId: null };
-const mentor: DemoSession = { userId: "u-mentor-1", role: "mentor", schoolId: null };
-const principal: DemoSession = { userId: "u-h-principal", role: "principal", schoolId: "sch-horizon" };
+const admin: ActingAs = { userId: "u-admin", role: "admin", schoolId: null };
+const mentor: ActingAs = { userId: "u-mentor-1", role: "mentor", schoolId: null };
+const principal: ActingAs = { userId: "u-h-principal", role: "principal", schoolId: "sch-horizon" };
 const base = "/school/sch-horizon";
-const STEPS: Array<[title: string, who: string, session: DemoSession, href: string]> = [
+const STEPS: Array<[title: string, who: string, session: ActingAs, href: string]> = [
   ["Programme dashboard", "Admin", admin, "/admin"],
   ["School management", "Admin", admin, "/admin/schools"],
   ["School profile", "Admin", admin, "/admin/schools/sch-horizon"],

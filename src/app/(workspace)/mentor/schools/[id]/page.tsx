@@ -1,19 +1,8 @@
-import { MentorSchool } from "@/components/demo/mentor";
-import { PhaseModulePage } from "@/components/shared/phase-module-page";
+import { MentorSchool } from "@/components/workspace/mentor";
 import { isDemoMode } from "@/lib/env";
+import { LiveMentor } from "@/lib/workspace/live/pages";
 
-export default async function MentorSchoolSummaryPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (isDemoMode()) return <MentorSchool schoolId={id} />;
-  return (
-    <PhaseModulePage
-      title="Mentor school summary"
-      description="School status, overdue work, six-pillar progress, monthly visits and open actions."
-      screenId="M02"
-      phase="Phase 4 — Monitoring"
-      breadcrumbs={[{ label: "Mentor workspace", href: "/mentor" }, { label: id.slice(0, 8) }]}
-      backHref="/mentor"
-      details={["Strictly scoped to schools with an active mentor assignment."]}
-    />
-  );
+  return isDemoMode() ? <MentorSchool schoolId={id} /> : <LiveMentor schoolId={id}><MentorSchool schoolId={id} /></LiveMentor>;
 }

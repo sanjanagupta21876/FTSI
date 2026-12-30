@@ -1,0 +1,46 @@
+-- Two active schools, two mentors and one person per role, all fictional. Included by the test files
+-- with \ir, inside a transaction that is rolled back.
+create extension if not exists pgtap with schema extensions;
+create schema tests;
+create table tests.people (key text primary key, id uuid not null default gen_random_uuid());
+insert into tests.people (key) values
+  ('admin'), ('programme'), ('ops'), ('mentor_a'), ('mentor_b'),
+  ('principal_a'), ('coordinator_a'), ('lead_a'), ('teacher_a'), ('principal_b'), ('coordinator_b');
+create table tests.schools (key text primary key, id uuid not null default gen_random_uuid());
+insert into tests.schools (key) values ('a'), ('b');
+create function tests.who(p text) returns uuid language sql stable as $$ select id from tests.people where key = p $$;
+create function tests.school(p text) returns uuid language sql stable as $$ select id from tests.schools where key = p $$;
+create function tests.login(p text, p_aal text default 'aal2') returns text language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', tests.who(p), 'role', 'authenticated', 'aal', p_aal)::text, true);
+$$;
+create function tests.today() returns date language sql stable as $$ select (now() at time zone 'Asia/Kolkata')::date $$;
+-- Runs a command as a screen does. The role comes from the person's key.
+create function tests.run(p_name text, p_school text, p jsonb default '{}', p_role text default null) returns text language sql as $$
+  select public.rpc_run(p_name, jsonb_build_object('schoolId', tests.school(p_school)) || p || jsonb_build_object('actingRole', coalesce(p_role,
+    (select case when key like 'lead%' then 'pillar_lead' else split_part(key, '_', 1) end from tests.people where id = (select auth.uid())))));
+$$;
+
+insert into auth.users (id, email) select id, key || '@isolation-test.example' from tests.people;
+insert into public.profiles (id, full_name, email) select id, 'Test ' || key, key || '@isolation-test.example' from tests.people;
+insert into public.internal_roles (user_id, role, starts_on)
+select id, split_part(key, '_', 1), tests.today() - 30 from tests.people where key in ('admin', 'programme', 'ops', 'mentor_a', 'mentor_b');
+insert into public.schools (id, name, board, city, state, udise_code, status)
+select id, 'Test School ' || upper(key), 'CBSE', 'Testpur', 'Teststate', 'TEST-FX-' || upper(key), 'active' from tests.schools;
+insert into public.academic_sessions (school_id, label, starts_on, ends_on, status, teacher_count, student_count)
+select id, y || '–' || right((y + 1)::text, 2), make_date(y, 4, 1), make_date(y + 1, 3, 31), 'active', 10, 40
+from tests.schools, (select extract(year from tests.today() - interval '3 months')::int as y) as year;
+insert into public.onboarding_items (school_id, key, label, is_mandatory)
+select s.id, i.key, i.key, i.key <> 'policy_acknowledged' from tests.schools s,
+  (values ('agreement_signed'), ('principal_assigned'), ('coordinator_assigned'), ('session_opened'), ('classes_added'), ('mentor_assigned'), ('launch_date_set'), ('policy_acknowledged')) as i(key);
+insert into public.class_sections (school_id, session_id, grade, section, girls_count, boys_count)
+select a.school_id, a.id, g, 'A', 10, 10 from public.academic_sessions a join tests.schools s on s.id = a.school_id, (values (6), (9)) as c(g);
+insert into public.school_memberships (school_id, user_id, role, starts_on)
+select tests.school(right(key, 1)), id, case when key = 'lead_a' then 'pillar_lead' else split_part(key, '_', 1) end, tests.today() - 30
+from tests.people where key ~ '^(principal|coordinator|lead|teacher)_';
+insert into public.pillar_leads (school_id, session_id, pillar_id, user_id)
+select a.school_id, a.id, p.id, tests.who('lead_a') from public.academic_sessions a, public.pillars p where a.school_id = tests.school('a') and p.number = 1;
+insert into public.mentor_assignments (school_id, mentor_id, starts_on, status)
+select tests.school(right(key, 1)), id, tests.today() - 30, 'active' from tests.people where key like 'mentor%';
+
+grant usage on schema tests to authenticated, anon;
+grant select on all tables in schema tests to authenticated, anon;

@@ -1,30 +1,9 @@
-import { SchoolScorecard } from "@/components/demo/school";
+import { SchoolScorecard } from "@/components/workspace/school-scorecards";
 import { isDemoMode } from "@/lib/env";
-import { PhaseModulePage } from "@/components/shared/phase-module-page";
+import { LiveSchool } from "@/lib/workspace/live/pages";
 
-export default async function SchoolScorecardPage({
-  params,
-}: {
-  params: Promise<{ schoolId: string; period: string }>;
-}) {
-  const { schoolId, period } = await params;
-  if (isDemoMode()) return <SchoolScorecard schoolId={schoolId} period={period} />;
-  return (
-    <PhaseModulePage
-      title={`Quarterly scorecard (${period.toUpperCase()})`}
-      description="Seven performance areas with numerators, denominators, Principal's four questions and dual sign-off."
-      screenId="C12"
-      phase="Phase 5 — Performance"
-      breadcrumbs={[
-        { label: "School", href: `/school/${schoolId}` },
-        { label: `Scorecard ${period.toUpperCase()}` },
-      ]}
-      backHref={`/school/${schoolId}`}
-      details={[
-        "Uses pure calculation engine (src/features/scorecards/calculations.ts) verified against Section 12.3.",
-        "Zero denominator displays 'Not enough data', never 0%.",
-        "Dual Principal + Mentor sign-off required before Programme Director release.",
-      ]}
-    />
-  );
+export default async function Page({ params }: { params: Promise<{ schoolId: string; period: string }> }) {
+  const p = await params;
+  const screen = <SchoolScorecard schoolId={p.schoolId} period={p.period} />;
+  return isDemoMode() ? screen : <LiveSchool schoolId={p.schoolId} page="scorecards">{screen}</LiveSchool>;
 }

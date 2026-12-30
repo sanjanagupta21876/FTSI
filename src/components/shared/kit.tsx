@@ -29,6 +29,8 @@ function setNotice(next: Notice | null) {
 
 /** Show exactly what a command returned. Nothing announces success on its own. */
 export function announce(outcome: Outcome): Outcome {
+  // Links to hand over stay open in their own dialog, which says the same thing.
+  if (outcome.links?.length) return outcome;
   clearTimeout(timer);
   setNotice({ ...outcome, id: (notice?.id ?? 0) + 1 });
   timer = setTimeout(() => setNotice(null), 6000);
@@ -112,7 +114,7 @@ export function ActionForm({
   children,
 }: {
   onSubmit: (values: Values, intent: string) => Reply;
-  onDone?: () => void;
+  onDone?: (outcome: Outcome) => void;
   submitLabel: string;
   submitVariant?: ButtonProps["variant"];
   /** Additional buttons. A submit button's value arrives as `intent`. */
@@ -127,10 +129,13 @@ export function ActionForm({
 }) {
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [restored, setRestored] = React.useState(false);
   const form = React.useRef<HTMLFormElement>(null);
   React.useEffect(() => {
     const draft = draftKey && readDraft(draftKey);
-    if (draft && form.current) fillForm(form.current, draft);
+    if (!draft || !form.current) return;
+    fillForm(form.current, draft);
+    setRestored(true);
   }, [draftKey]);
   return (
     <form
@@ -152,18 +157,19 @@ export function ActionForm({
         setPending(true);
         settle(onSubmit(new Values(new FormData(event.currentTarget)), intent), (outcome) => {
           setPending(false);
-          setError(outcome.ok ? null : outcome.message);
+          setError(outcome.ok ? null : outcome.lost && draftKey ? `Not sent. We could not reach the server. What you typed is kept on this device. Check your connection, then press ${submitLabel} again.` : outcome.message);
           if (outcome.ok) {
             if (draftKey) clearDraft(draftKey);
             announce(outcome);
-            onDone?.();
+            onDone?.(outcome);
           }
         });
       }}
     >
+      {restored && !error && <p className="rounded-md bg-attention-soft px-3 py-2 text-sm text-ink">This is not sent yet. We kept what you typed earlier.</p>}
       {children}
       {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-md border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">
+        <p role="alert" ref={(el) => el?.scrollIntoView({ block: "nearest" })} className="flex items-start gap-2 rounded-md border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           {error}
         </p>
@@ -212,7 +218,7 @@ export function ReasonButton({
 }
 
 /** Button that runs one action and shows its result. It cannot be pressed twice while it is working. */
-export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<ButtonProps, "onClick"> & { onAction: () => Reply; onDone?: () => void }) {
+export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<ButtonProps, "onClick"> & { onAction: () => Reply; onDone?: (outcome: Outcome) => void }) {
   const [pending, setPending] = React.useState(false);
   return (
     <Button
@@ -224,7 +230,7 @@ export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<Butt
         settle(onAction(), (outcome) => {
           setPending(false);
           announce(outcome);
-          onDone?.();
+          onDone?.(outcome);
         });
       }}
     />
@@ -232,13 +238,13 @@ export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<Butt
 }
 
 /** Button that asks before it removes something. */
-export function ConfirmButton({ label, title, description, onConfirm }: { label: string; title: string; description?: string; onConfirm: () => Reply }) {
+export function ConfirmButton({ label, title, description, confirmLabel = label, onConfirm }: { label: string; title: string; description?: string; confirmLabel?: string; onConfirm: () => Reply }) {
   return (
     <Modal title={title} description={description} trigger={<Button variant="ghost" size="sm" aria-label={title.replace(/\?$/, "")}>{label}</Button>}>
       {(close) => (
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={close}>Keep it</Button>
-          <ActionButton variant="destructive" onAction={onConfirm} onDone={close}>{label}</ActionButton>
+          <ActionButton variant="destructive" onAction={onConfirm} onDone={close}>{confirmLabel}</ActionButton>
         </div>
       )}
     </Modal>
@@ -317,7 +323,7 @@ export function BandLabel({ band }: { band: ProgressBand }) {
   return <Badge variant={BANDS[band].variant}>{BANDS[band].label}</Badge>;
 }
 
-export const score = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${Math.round(value)}%`);
+export const score = (value: number | null | undefined) => (value === null || value === undefined ? "Not enough data" : `${Math.round(value)}%`);
 
 /** Single-hue progress bar. The number beside it carries the value. */
 export function Bar({ value, label }: { value: number | null; label: string }) {
@@ -329,7 +335,7 @@ export function Bar({ value, label }: { value: number | null; label: string }) {
   );
 }
 
-export function BarList({ items }: { items: Array<{ label: string; value: number | null; note?: React.ReactNode; href?: string }> }) {
+export function BarList({ items }: { items: Array<{ label: string; value: number | null; note?: React.ReactNode; href?: string; extra?: React.ReactNode }> }) {
   return (
     <ul className="space-y-3.5">
       {items.map((i) => (
@@ -337,11 +343,12 @@ export function BarList({ items }: { items: Array<{ label: string; value: number
           <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
             {i.href ? <Link href={i.href} className="font-medium text-ink hover:text-primary hover:underline">{i.label}</Link> : <span className="font-medium text-ink">{i.label}</span>}
             <span className="shrink-0 text-right tabular-nums text-ink">
-              {score(i.value)}
-              {i.note && <span className="ml-2 text-xs text-ink-muted">{i.note}</span>}
+              {i.value === null ? <span className="text-xs text-ink-muted">Not enough data</span> : score(i.value)}
+              {i.value !== null && i.note && <span className="ml-2 text-xs text-ink-muted">{i.note}</span>}
             </span>
           </div>
           <Bar value={i.value} label={i.label} />
+          {i.extra}
         </li>
       ))}
     </ul>

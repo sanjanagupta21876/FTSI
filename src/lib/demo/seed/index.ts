@@ -1,9 +1,14 @@
-import type { DemoAudit, DemoAuditAnswer, DemoEvidenceItem, DemoScorecard, DemoState } from "../types";
+import { addPlainDays, parsePlainDate } from "@/lib/dates";
+import { YEAR_STEPS, sessionMonth } from "@/lib/workspace/plan-steps";
+import { DEMO_TODAY, demoNow } from "../clock";
+import { refreshTasks } from "../tasks";
+import type { AuditRecord, AuditAnswerRecord, EvidenceItemRecord, PlanStepRecord, ScorecardRecord, WorkspaceState } from "@/lib/workspace/types";
 import { getSuggestedPillarLevel } from "@/lib/constants/pillars";
 import type { Quarter } from "@/lib/programme-year";
-import { liveSnapshot } from "../selectors";
-import { ACTIVITIES, BLOCKED_DATES } from "./activities";
-import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "./reference";
+import { PROPOSED_WEIGHTS } from "@/features/scorecards/pillar-progress";
+import { liveSnapshot } from "@/lib/workspace/selectors";
+import { ACTIVITIES, BLOCKED_DATES, IMPROVEMENTS } from "./activities";
+import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "@/lib/workspace/reference";
 import { REGISTRATIONS } from "./registrations";
 import { SCHOOLS, USERS } from "./schools";
 
@@ -19,15 +24,15 @@ function audit(
   gaps: string[],
   surveys: [number, number, number, number, number, number] | null,
   signed?: { principal: string; mentor: string; on: string },
-): DemoAudit {
+): AuditRecord {
   const words = { y: "yes", p: "partly", n: "no" } as const;
   const notes = {
     yes: "",
     partly: "In place for some grades only.",
     no: "Not started. Included in the year plan discussion.",
   };
-  const answers: DemoAuditAnswer[] = [];
-  const pillarLevels: DemoAudit["pillarLevels"] = {};
+  const answers: AuditAnswerRecord[] = [];
+  const pillarLevels: AuditRecord["pillarLevels"] = {};
   pattern.forEach((code, i) => {
     const own = AUDIT_QUESTIONS.filter((q) => q.pillarNumber === i + 1);
     const given = own.flatMap((q, n) => {
@@ -42,6 +47,7 @@ function audit(
   });
   return {
     id: `aud-${schoolId}`,
+    kind: "baseline",
     schoolId,
     status: signed ? "locked" : "draft",
     visitOn,
@@ -69,9 +75,9 @@ function audit(
 }
 
 /* Evidence rows: checklist number, date, status, optional mentor note. */
-type EvidenceRow = [number: number, on: string, status?: DemoEvidenceItem["status"], note?: string];
+type EvidenceRow = [number: number, on: string, status?: EvidenceItemRecord["status"], note?: string];
 
-function evidence(prefix: string, schoolId: string, mentor: string, rows: EvidenceRow[]): DemoEvidenceItem[] {
+function evidence(prefix: string, schoolId: string, mentor: string, rows: EvidenceRow[]): EvidenceItemRecord[] {
   return rows.map(([number, evidenceOn, status = "accepted", note], i) => {
     const requirement = EVIDENCE_REQUIREMENTS[number - 1]!;
     return {
@@ -101,9 +107,41 @@ function labWeeks(schoolId: string, timetabled: number, rows: Record<string, num
   }));
 }
 
-export function createInitialDemoState(): DemoState {
-  const state: DemoState = {
+/** The FTSI year as each sample school planned it: mid-month, never on a Sunday, with the pillar lead in charge. */
+function planSteps(schoolId: string): PlanStepRecord[] {
+  const school = SCHOOLS.find((s) => s.id === schoolId)!;
+  return YEAR_STEPS.map((step): PlanStepRecord => {
+    const key = { code: step.code, occurrence: step.occurrence, sectionIds: [] };
+    if (schoolId === "sch-northstar" && step.pillarNumber === 4) return { ...key, status: "not_this_year", reason: "The school starts Pillar 4 next year." };
+    let on = addPlainDays(sessionMonth(school, step.from), 14);
+    if (parsePlainDate(on).getUTCDay() === 0) on = addPlainDays(on, 1);
+    const teacherId = school.pillarLeads.find((l) => l.pillarNumber === step.pillarNumber)?.userId;
+    return { ...key, status: "planned", plannedOn: on, ...(teacherId ? { teacherId } : {}) };
+  });
+}
+
+/** Work that is behind in the samples, so that the lists show open and late tasks too. */
+const LATE: Record<string, string[]> = {
+  "sch-horizon": ["P4.4a", "P5.2c"],
+  "sch-saraswati": ["P4.3a", "P4.3b", "P4.4a", "P2.5d", "P5.2a"],
+  "sch-northstar": ["P5.1a", "P3.7c", "P6.2a", "P5.4a", "P2.6a", "P1.5b", "P5.2d"],
+};
+
+function addTasks(state: WorkspaceState): void {
+  for (const school of state.schools) refreshTasks(state, school.id, demoNow());
+  for (const task of state.tasks) {
+    const late = LATE[task.schoolId];
+    if (!late || task.status !== "open" || task.dueOn >= DEMO_TODAY || (late.includes(task.taskId) && task.dueOn > "2026-10-01")) continue;
+    Object.assign(task, { status: "done", closedAt: `${task.dueOn}T10:00:00Z`, closedByName: state.users.find((u) => u.id === task.ownerId)?.fullName });
+  }
+  // Old repeats would only fill the browser's storage.
+  state.tasks = state.tasks.filter((t) => t.status !== "done" || t.occurrence.length === 1 || t.dueOn >= "2026-11-15");
+}
+
+export function createInitialDemoState(): WorkspaceState {
+  const state: WorkspaceState = {
     sequence: 100,
+    today: DEMO_TODAY,
     session: null,
     users: structuredClone(USERS),
     schools: structuredClone(SCHOOLS),
@@ -111,6 +149,10 @@ export function createInitialDemoState(): DemoState {
     evidenceRequirements: EVIDENCE_REQUIREMENTS,
     pillarLevelDescriptions: PILLAR_LEVELS,
     settings: structuredClone(SETTINGS),
+    weights: { ...PROPOSED_WEIGHTS },
+    startFigures: [
+      { schoolId: "sch-horizon", values: { teacher_competency: 5, student_learning: 48, cyber_safety_awareness: 0, ai_in_teaching: 0, innovation_projects: 1, lab_utilisation: 35, industry_engagement: 1 }, savedByName: "Arjun Malhotra" },
+    ],
     blockedDates: structuredClone(BLOCKED_DATES),
     activities: structuredClone(ACTIVITIES),
     mentorAssignments: [
@@ -125,6 +167,12 @@ export function createInitialDemoState(): DemoState {
       { id: "inv-1", email: "priya.menon@deccan.example", fullName: "Priya Menon", role: "coordinator", schoolId: "sch-deccan", expiresAt: "2027-01-03", status: "pending", createdAt: "2026-12-27" },
       { id: "inv-2", email: "gopal.das@northstar.example", fullName: "Gopal Das", role: "pillar_lead", schoolId: "sch-northstar", expiresAt: "2027-01-01", status: "pending", createdAt: "2026-12-25" },
     ],
+    planSuggestions: [],
+    improvements: structuredClone(IMPROVEMENTS),
+    helpMessages: [
+      { id: "help-1", schoolId: "sch-horizon", activityId: "act-h-21", side: "school", authorName: USERS.find((u) => u.id === "u-h-coord")?.fullName ?? "", text: "The bus company wants a letter from FTSI. Can you send one?", at: "2026-12-24T06:30:00Z" },
+    ],
+    tasks: [],
     audits: [
       audit("sch-horizon", "2026-04-18", "2026-05-01", ["yyp", "yyp", "ypp", "ppn", "ypn", "ypp"],
         ["Structured mentoring and IPR checks for student ideas", "Regular, documented industry engagement", "Device availability during parallel AI lessons"],
@@ -139,10 +187,10 @@ export function createInitialDemoState(): DemoState {
         ["Cyber-safety policy and response team"], [19, 57, 118, 51, 121, 49]),
     ],
     annualPlans: [
-      { id: "plan-h-1", schoolId: "sch-horizon", version: 1, status: "approved", goals: ["Complete both cyber-safety capsules in all 12 eligible sections.", "Keep innovation lab use above 80% and test ten student prototypes.", "Take five mentored teams to a pitch or incubation forum."], startsLaterPillars: {}, targets: makePlanTargets(), submittedAt: "2026-04-24T07:30:00Z", decidedByName: "Sunita Rao", decidedAt: "2026-04-25T11:10:00Z" },
-      { id: "plan-s-2", schoolId: "sch-saraswati", version: 2, status: "submitted", goals: ["Certify 40% of teaching staff in AI and cyber-safety foundations.", "Run innovation lab sessions for Grades 8–10 every week.", "Complete both cyber capsules in every section by February."], startsLaterPillars: { 4: "Started in Q3 after Innovation Club registration." }, targets: makePlanTargets({ p3_tested_prototypes: 6, p4_teams_mentored: 3, p4_teams_pitching: 2 }), submittedAt: "2026-12-26T09:15:00Z" },
-      { id: "plan-s-1", schoolId: "sch-saraswati", version: 1, status: "approved", goals: ["Certify 40% of teaching staff in AI and cyber-safety foundations.", "Run innovation lab sessions for Grades 8–10 every week."], startsLaterPillars: { 4: "Starts in Q3 after Innovation Club registration." }, targets: makePlanTargets({ p3_tested_prototypes: 8 }), submittedAt: "2026-05-02T09:15:00Z", decidedByName: "Prakash Sharma", decidedAt: "2026-05-04T06:00:00Z" },
-      { id: "plan-n-1", schoolId: "sch-northstar", version: 1, status: "approved", goals: ["Name an active lead for every pillar.", "Deliver both cyber-safety capsules to Grades 7–10.", "Set and follow a weekly lab timetable."], startsLaterPillars: { 4: "Starts in Q3 once a pillar lead is appointed." }, targets: makePlanTargets({ p1_teachers_certified: 30, p2_students_capsules: 80, p3_tested_prototypes: 4 }), submittedAt: "2026-06-12T08:00:00Z", decidedByName: "Deepak Bhatia", decidedAt: "2026-06-15T10:00:00Z" },
+      { id: "plan-h-1", schoolId: "sch-horizon", version: 1, steps: planSteps("sch-horizon"), status: "approved", goals: ["Complete both cyber-safety capsules in all 12 eligible sections.", "Keep innovation lab use above 80% and test ten student prototypes.", "Take five mentored teams to a pitch or incubation forum."], startsLaterPillars: {}, targets: makePlanTargets(), submittedAt: "2026-04-24T07:30:00Z", decidedByName: "Sunita Rao", decidedAt: "2026-04-25T11:10:00Z" },
+      { id: "plan-s-2", schoolId: "sch-saraswati", version: 2, steps: planSteps("sch-saraswati"), status: "submitted", goals: ["Certify 40% of teaching staff in AI and cyber-safety foundations.", "Run innovation lab sessions for Grades 8–10 every week.", "Complete both cyber capsules in every section by February."], startsLaterPillars: { 4: "Started in Q3 after Innovation Club registration." }, targets: makePlanTargets({ p3_tested_prototypes: 6, p4_teams_mentored: 3, p4_teams_pitching: 2 }), submittedAt: "2026-12-26T09:15:00Z" },
+      { id: "plan-s-1", schoolId: "sch-saraswati", version: 1, steps: planSteps("sch-saraswati"), status: "approved", goals: ["Certify 40% of teaching staff in AI and cyber-safety foundations.", "Run innovation lab sessions for Grades 8–10 every week."], startsLaterPillars: { 4: "Starts in Q3 after Innovation Club registration." }, targets: makePlanTargets({ p3_tested_prototypes: 8 }), submittedAt: "2026-05-02T09:15:00Z", decidedByName: "Prakash Sharma", decidedAt: "2026-05-04T06:00:00Z" },
+      { id: "plan-n-1", schoolId: "sch-northstar", version: 1, steps: planSteps("sch-northstar"), status: "approved", goals: ["Name an active lead for every pillar.", "Deliver both cyber-safety capsules to Grades 7–10.", "Set and follow a weekly lab timetable."], startsLaterPillars: { 4: "Starts in Q3 once a pillar lead is appointed." }, targets: makePlanTargets({ p1_teachers_certified: 30, p2_students_capsules: 80, p3_tested_prototypes: 4 }), submittedAt: "2026-06-12T08:00:00Z", decidedByName: "Deepak Bhatia", decidedAt: "2026-06-15T10:00:00Z" },
     ],
     evidenceItems: [
       ...evidence("h", "sch-horizon", MEERA, [
@@ -244,12 +292,12 @@ export function createInitialDemoState(): DemoState {
   const scorecard = (
     schoolId: string,
     period: Quarter,
-    status: DemoScorecard["status"],
+    status: ScorecardRecord["status"],
     people: { coordinator: string; principal: string; mentor: string },
     dates: { prepared?: string; signed?: string; released?: string },
     /** Improved, behind, help needed, next step. */
     answers: [string, string, string, string] | null,
-  ): DemoScorecard => {
+  ): ScorecardRecord => {
     return {
       id: `sc-${schoolId}-${period}-1`,
       schoolId,
@@ -292,5 +340,6 @@ export function createInitialDemoState(): DemoState {
       ["Two pillar leads are in place.", "Four pillars have no named lead.", "Help finding local partners.", "Name the remaining pillar leads."]),
     scorecard("sch-northstar", "q2", "ready", northstar, { prepared: "2026-12-14" }, null),
   ];
+  addTasks(state);
   return state;
 }

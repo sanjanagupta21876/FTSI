@@ -143,7 +143,7 @@ If a pillar falls behind, agree a 30-day recovery plan with one owner, one date 
 - The database is designed (45 tables, row-level security). Users can only read tables. Every write must go through a `SECURITY DEFINER` function in schema `app`, exposed by a thin `public.rpc_*` wrapper. Only six wrappers exist: create school, activate school, update my profile, mark notification read, end school membership, grant support access.
 - The working screens are in `src/components/demo/`. They read browser-only data through `src/lib/demo/store.tsx`, and all rules are in `src/lib/demo/engine.ts`.
 - In live mode, 19 pages show only a `PhaseModulePage` placeholder and 6 school pages return "not found". Live data appears only on the home pages, sign-in, MFA and notifications.
-- Invitation acceptance and the daily job are stubs.
+- Invitation links work. The daily job works once it is scheduled (`docs/operations/daily-job.md`).
 - `next.config.ts` blocks embedded frames, outside media, camera and microphone. Video and live class work must relax this only for the named provider.
 
 ## 8. Rules for every task

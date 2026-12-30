@@ -1,13 +1,13 @@
-import type { DemoRegistration } from "../types";
+import type { RegistrationRecord } from "@/lib/workspace/types";
 import { referenceOf } from "@/features/registrations/types";
 
-const request = (n: number, row: Omit<DemoRegistration, "id" | "reference" | "principalAgrees" | "notes" | "declineReason" | "decidedBy" | "decidedAt" | "schoolId"> & Partial<DemoRegistration>): DemoRegistration => {
+const request = (n: number, row: Omit<RegistrationRecord, "id" | "reference" | "principalAgrees" | "notes" | "declineReason" | "decidedBy" | "decidedAt" | "schoolId"> & Partial<RegistrationRecord>): RegistrationRecord => {
   const id = `${String(n).repeat(8)}-0000-4000-8000-000000000000`;
   return { id, reference: referenceOf(id), principalAgrees: true, notes: [], declineReason: null, decidedBy: null, decidedAt: null, schoolId: null, ...row };
 };
 
 /** Fictional schools and people. Phone numbers and .example addresses cannot belong to anyone. */
-export const REGISTRATIONS: DemoRegistration[] = [
+export const REGISTRATIONS: RegistrationRecord[] = [
   request(3, {
     status: "new", sentAt: "2026-12-28T04:40:00Z",
     schoolName: "Riverstone Public School", board: "CBSE", city: "Nagpur", state: "Maharashtra", udiseCode: "00000000301",

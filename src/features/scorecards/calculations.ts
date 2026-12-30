@@ -21,7 +21,12 @@ export type CalculatedMetric = {
   value: number | null;
   displayValue: string;
   isComplete: boolean;
+  /** The exact records behind the number. Frozen together with it. */
+  sources?: RecordSource[];
 };
+
+/** One record that a number was worked out from. `page` is its page inside the school. */
+export type RecordSource = { label: string; detail: string; page?: string; counted: boolean };
 
 /** Round only for display, to one decimal place (Blueprint Section 7.5). */
 export function formatScoreValue(value: number | null, unit: "%" | "count" | "points"): string {
@@ -98,20 +103,21 @@ export function calculateWeightedQuizAverage(
   };
 }
 
+/** Pass null when nothing has been recorded yet. A count of 0 is a real answer. */
 export function calculateCountMetric(
   areaKey: ScorecardAreaKey,
   label: string,
-  acceptedCount: number,
+  acceptedCount: number | null,
 ): CalculatedMetric {
   return {
     areaKey,
     label,
     unit: "count",
-    numerator: acceptedCount,
+    numerator: acceptedCount ?? 0,
     denominator: null,
     value: acceptedCount,
     displayValue: formatScoreValue(acceptedCount, "count"),
-    isComplete: true,
+    isComplete: acceptedCount !== null,
   };
 }
 
