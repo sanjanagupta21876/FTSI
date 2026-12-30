@@ -10,19 +10,18 @@ import { StatusLabel } from "@/components/shared/status-label";
 import { Button } from "@/components/ui/button";
 import { can } from "@/lib/auth/permissions";
 import { formatDisplayDate, parsePlainDate } from "@/lib/dates";
-import { DEMO_TODAY } from "@/lib/demo/clock";
-import { blockedDateFor } from "@/lib/demo/engine";
-import { approvedPlan } from "@/lib/demo/selectors";
-import type { DemoActivity } from "@/lib/demo/types";
+import { blockedDateFor } from "@/lib/workspace/selectors";
+import { approvedPlan } from "@/lib/workspace/selectors";
+import type { ActivityRecord } from "@/lib/workspace/types";
 import { monthDays, shiftMonth } from "@/lib/month";
 import { cn } from "@/lib/utils";
 import { BlockDatesButton } from "./school-forms";
-import { useDemoSession } from "./shell";
+import { useToday, useWorkspace } from "@/components/workspace/context";
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const format = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-IN", { ...options, timeZone: "UTC" }).format(parsePlainDate(date));
 
-function DayItems({ items }: { items: DemoActivity[] }) {
+function DayItems({ items }: { items: ActivityRecord[] }) {
   return (
     <ul className="divide-y divide-border">
       {items.map((a) => (
@@ -36,10 +35,11 @@ function DayItems({ items }: { items: DemoActivity[] }) {
 }
 
 export function SchoolCalendar({ schoolId }: { schoolId: string }) {
-  const { state, session, run } = useDemoSession();
+  const today = useToday();
+  const { state, session, run } = useWorkspace();
   const school = state.schools.find((s) => s.id === schoolId)!;
-  const [month, setMonth] = React.useState(DEMO_TODAY.slice(0, 7));
-  const [day, setDay] = React.useState(DEMO_TODAY);
+  const [month, setMonth] = React.useState(today.slice(0, 7));
+  const [day, setDay] = React.useState(today);
   const canBlock = school.status === "active" && can(session.role, "calendar.block");
   const canAdd = school.status === "active" && can(session.role, "activity.create") && !!approvedPlan(state, schoolId);
   const activities = state.activities.filter((a) => a.schoolId === schoolId && a.status !== "cancelled").sort((a, b) => a.startTime.localeCompare(b.startTime));
@@ -51,14 +51,14 @@ export function SchoolCalendar({ schoolId }: { schoolId: string }) {
   const move = (by: number) => {
     const next = shiftMonth(month, by);
     setMonth(next);
-    setDay(DEMO_TODAY.startsWith(next) ? DEMO_TODAY : `${next}-01`);
+    setDay(today.startsWith(next) ? today : `${next}-01`);
   };
   const clash = blockedDateFor(state, schoolId, day);
-  const addable = (date: string) => canAdd && date >= DEMO_TODAY && date <= school.sessionEndsOn;
+  const addable = (date: string) => canAdd && date >= today && date <= school.sessionEndsOn;
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Calendar" actions={canAdd && <Button asChild><Link href={addHref(day >= DEMO_TODAY ? day : DEMO_TODAY)}><Plus className="h-4 w-4" aria-hidden />Add activity</Link></Button>} />
+      <PageHeader title="Calendar" actions={canAdd && <Button asChild><Link href={addHref(day >= today ? day : today)}><Plus className="h-4 w-4" aria-hidden />Add activity</Link></Button>} />
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="icon" aria-label="Previous month" disabled={month <= school.sessionStartsOn.slice(0, 7)} onClick={() => move(-1)}><ChevronLeft className="h-5 w-5" aria-hidden /></Button>
         <h2 aria-live="polite" className="min-w-40 text-center text-base font-semibold text-ink">{format(`${month}-01`, { month: "long", year: "numeric" })}</h2>
@@ -81,7 +81,7 @@ export function SchoolCalendar({ schoolId }: { schoolId: string }) {
                   onClick={() => setDay(d)}
                   className={cn("flex min-h-24 min-w-0 flex-col gap-1 p-1.5 text-left align-top text-xs hover:bg-primary-soft focus-visible:-outline-offset-2", block ? "bg-surface-muted" : "bg-surface", d === day && "ring-2 ring-inset ring-primary")}
                 >
-                  <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded-full tabular-nums", d === DEMO_TODAY ? "bg-primary font-semibold text-white" : "text-ink")}>{Number(d.slice(8))}</span>
+                  <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded-full tabular-nums", d === today ? "bg-primary font-semibold text-white" : "text-ink")}>{Number(d.slice(8))}</span>
                   {block && (block.startsOn === d || d.endsWith("-01") || parsePlainDate(d).getUTCDay() === 1) && <span className="w-full truncate text-ink-muted">{block.label}</span>}
                   {items.slice(0, 2).map((a) => <span key={a.id} className="flex w-full items-center gap-1 text-ink"><PillarMark number={a.pillarNumber} iconOnly /><span className="truncate">{a.title}</span></span>)}
                   {items.length > 2 && <span className="text-ink-muted">+{items.length - 2} more</span>}
@@ -95,7 +95,7 @@ export function SchoolCalendar({ schoolId }: { schoolId: string }) {
           {!busy.length && <li><Muted>Nothing is planned this month.</Muted></li>}
           {busy.map((d) => (
             <li key={d} className="rounded-lg border border-border bg-surface p-4">
-              <h3 className="mb-2 text-sm font-semibold text-ink">{format(d, { weekday: "short", day: "numeric", month: "short" })}{d === DEMO_TODAY && ", today"}</h3>
+              <h3 className="mb-2 text-sm font-semibold text-ink">{format(d, { weekday: "short", day: "numeric", month: "short" })}{d === today && ", today"}</h3>
               {blocked.filter((b) => b.startsOn === d).map((b) => <p key={b.id} className="mb-2 rounded-md bg-surface-muted px-3 py-2 text-sm text-ink">{b.label}, until {formatDisplayDate(b.endsOn)}</p>)}
               <DayItems items={on(d)} />
             </li>

@@ -1,9 +1,9 @@
 import { addWorkingDays } from "@/lib/dates";
-import type { DemoActivity, DemoBlockedDate, DemoClassSection } from "../types";
-import { ACTIVITY_CHECKS } from "./reference";
+import type { ActivityRecord, BlockedDateRecord, ClassSectionRecord } from "@/lib/workspace/types";
+import { ACTIVITY_CHECKS } from "@/lib/workspace/reference";
 import { SCHOOLS, USERS } from "./schools";
 
-export const BLOCKED_DATES: DemoBlockedDate[] = [
+export const BLOCKED_DATES: BlockedDateRecord[] = [
   { id: "bd-1", schoolId: "sch-horizon", startsOn: "2026-05-11", endsOn: "2026-06-13", kind: "holiday", label: "Summer vacation" },
   { id: "bd-2", schoolId: "sch-horizon", startsOn: "2026-09-14", endsOn: "2026-09-25", kind: "exam", label: "Mid-term examinations" },
   { id: "bd-3", schoolId: "sch-horizon", startsOn: "2026-11-06", endsOn: "2026-11-14", kind: "holiday", label: "Diwali break" },
@@ -17,7 +17,7 @@ export const BLOCKED_DATES: DemoBlockedDate[] = [
 ];
 
 type Row = {
-  type: DemoActivity["type"];
+  type: ActivityRecord["type"];
   title: string;
   objective: string;
   expected: string;
@@ -26,8 +26,8 @@ type Row = {
   sections: string[];
   capsule?: 1 | 2;
   venue?: string;
-  support?: DemoActivity["supportLevel"];
-  status: DemoActivity["status"];
+  support?: ActivityRecord["supportLevel"];
+  status: ActivityRecord["status"];
   /** Attendance rate applied to the class-section totals. */
   rate?: number;
   staff?: number;
@@ -42,7 +42,7 @@ type Row = {
   updates?: Array<[on: string, text: string]>;
 };
 
-const PILLAR_OF: Record<DemoActivity["type"], number> = {
+const PILLAR_OF: Record<ActivityRecord["type"], number> = {
   ai_lesson: 1, cyber_capsule: 2, lab_session: 3, pitch_workshop: 4, visit: 5, expert_talk: 5, mentor_session: 5, teacher_training: 6,
 };
 
@@ -50,12 +50,12 @@ const nameOf = (id: string) => USERS.find((u) => u.id === id)?.fullName ?? "";
 const shift = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-function build(prefix: string, schoolId: string, principal: string, mentor: string, rows: Row[]): DemoActivity[] {
+function build(prefix: string, schoolId: string, principal: string, mentor: string, rows: Row[]): ActivityRecord[] {
   const school = SCHOOLS.find((s) => s.id === schoolId)!;
   const holidays = BLOCKED_DATES.filter((b) => b.schoolId === schoolId && b.kind === "holiday");
   const total = (names: string[], key: "girlsCount" | "boysCount") =>
     school.classSections
-      .filter((c: DemoClassSection) => names.includes(`${c.grade}${c.section}`))
+      .filter((c: ClassSectionRecord) => names.includes(`${c.grade}${c.section}`))
       .reduce((sum, c) => sum + c[key], 0);
 
   return rows.map((row, i) => {
@@ -109,7 +109,7 @@ function build(prefix: string, schoolId: string, principal: string, mentor: stri
             },
           }
         : {}),
-    } satisfies DemoActivity;
+    } satisfies ActivityRecord;
   });
 }
 
@@ -165,7 +165,7 @@ const NORTHSTAR: Row[] = [
   { type: "pitch_workshop", title: "Finding Problems Worth Solving", objective: "Help students observe and describe problems around the campus.", expected: "Ten problem statements collected.", on: "2027-01-19", teacher: "u-n-lead", sections: ["9A", "9B"], status: "submitted" },
 ];
 
-export const ACTIVITIES: DemoActivity[] = [
+export const ACTIVITIES: ActivityRecord[] = [
   ...build("h", "sch-horizon", "u-h-principal", "u-mentor-1", HORIZON),
   ...build("s", "sch-saraswati", "u-s-principal", "u-mentor-2", SARASWATI),
   ...build("n", "sch-northstar", "u-n-principal", "u-mentor-1", NORTHSTAR),

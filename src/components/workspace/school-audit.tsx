@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Muted, ReasonButton, Section, announce } from "@/components/shared/kit";
+import { ActionButton, Muted, ReasonButton, Section } from "@/components/shared/kit";
 import { LEVEL_NOTE } from "@/components/shared/level-chart";
 import { PageHeader } from "@/components/shared/page-header";
 import { PillarMark } from "@/components/shared/pillar-mark";
@@ -10,16 +10,16 @@ import { Button } from "@/components/ui/button";
 import { can } from "@/lib/auth/permissions";
 import { PILLARS, getAuditStage } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
-import { PILLAR_LEVELS } from "@/lib/demo/seed/reference";
-import { schoolAudit } from "@/lib/demo/selectors";
-import type { DemoAudit } from "@/lib/demo/types";
+import { PILLAR_LEVELS } from "@/lib/workspace/reference";
+import { schoolAudit } from "@/lib/workspace/selectors";
+import type { AuditRecord } from "@/lib/workspace/types";
 import { cn } from "@/lib/utils";
 import { levelTotal } from "./programme";
 import { AuditQuestion, AuditSummaryForm, LevelButton, StartAuditButton } from "./school-forms";
-import { useDemoSession } from "./shell";
+import { useWorkspace } from "@/components/workspace/context";
 
-function Questions({ schoolId, audit, onFinish }: { schoolId: string; audit: DemoAudit; onFinish?: () => void }) {
-  const { state } = useDemoSession();
+function Questions({ schoolId, audit, onFinish }: { schoolId: string; audit: AuditRecord; onFinish?: () => void }) {
+  const { state } = useWorkspace();
   const answered = (n: number) => state.auditQuestions.filter((q) => q.pillarNumber === n && audit.answers.some((a) => a.questionId === q.id)).length;
   const [pillar, setPillar] = React.useState(() => PILLARS.find((p) => answered(p.number) < 3)?.number ?? 1);
   const heading = React.useRef<HTMLDivElement>(null);
@@ -55,8 +55,8 @@ function Questions({ schoolId, audit, onFinish }: { schoolId: string; audit: Dem
   );
 }
 
-function Summary({ schoolId, audit, editing }: { schoolId: string; audit: DemoAudit; editing: boolean }) {
-  const { state, session } = useDemoSession();
+function Summary({ schoolId, audit, editing }: { schoolId: string; audit: AuditRecord; editing: boolean }) {
+  const { state, session } = useWorkspace();
   const complete = Object.keys(audit.pillarLevels).length === 6;
   const total = levelTotal(audit);
   const describe = (n: number, level: number) => PILLAR_LEVELS.find((l) => l.pillarNumber === n && l.level === level);
@@ -87,7 +87,7 @@ function Summary({ schoolId, audit, editing }: { schoolId: string; audit: DemoAu
 }
 
 export function SchoolAudit({ schoolId }: { schoolId: string }) {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const school = state.schools.find((s) => s.id === schoolId)!;
   const audit = schoolAudit(state, schoolId);
   const complete = !!audit && Object.keys(audit.pillarLevels).length === 6;
@@ -106,7 +106,7 @@ export function SchoolAudit({ schoolId }: { schoolId: string }) {
             <StatusLabel status={audit.status} />
             {["verified", "principal_signed"].includes(audit.status) && can(session.role, "audit.sign") && <ReasonButton label="Return audit" title="Return this audit for correction?" description="Existing signatures are cleared." onSubmit={(reason) => run("returnAudit", { schoolId, reason })} />}
             {!asking && editing && <Button variant="secondary" onClick={() => setShowQuestions(true)}>Change answers</Button>}
-            {!asking && canSign && <Button onClick={() => announce(run("signAudit", { schoolId }))}>Sign audit</Button>}
+            {!asking && canSign && <ActionButton onAction={() => run("signAudit", { schoolId })}>Sign audit</ActionButton>}
           </>
         }
       />

@@ -11,18 +11,17 @@ import { Table, Td } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
 import { can } from "@/lib/auth/permissions";
 import { PILLARS } from "@/lib/constants/pillars";
-import { formatDisplayDate } from "@/lib/dates";
-import { DEMO_TODAY } from "@/lib/demo/clock";
-import { addDays } from "@/lib/demo/engine";
-import { schoolStaff } from "@/lib/demo/selectors";
-import type { DemoActionItem } from "@/lib/demo/types";
-import { ActionForm, Due, Facts, Field, Muted, ReasonButton, Section, announce } from "@/components/shared/kit";
-import { useDemoSession } from "./shell";
+import { addPlainDays, formatDisplayDate } from "@/lib/dates";
+import { schoolStaff } from "@/lib/workspace/selectors";
+import type { ActionItemRecord } from "@/lib/workspace/types";
+import { ActionButton, ActionForm, Due, Facts, Field, Muted, ReasonButton, Section } from "@/components/shared/kit";
+import { useToday, useWorkspace } from "@/components/workspace/context";
 
 const SOURCES = { audit: "Readiness audit", check_in: "Weekly check-in", visit: "Monthly visit", scorecard: "Scorecard", manual: "Added directly" } as const;
 
-export function ActionTable({ actions, showSchool }: { actions: DemoActionItem[]; showSchool?: boolean }) {
-  const { state, session, user, run } = useDemoSession();
+export function ActionTable({ actions, showSchool }: { actions: ActionItemRecord[]; showSchool?: boolean }) {
+  const today = useToday();
+  const { state, session, user, run } = useWorkspace();
   const rows = [...actions].sort((a, b) => Number(a.status !== "open") - Number(b.status !== "open") || a.dueOn.localeCompare(b.dueOn));
   return (
     <Table caption="Improvement actions" empty="No improvement actions." head={["Action", ...(showSchool ? ["School"] : []), "Owner", "Due", "Status", { label: "Close", right: true, hidden: true }]}>
@@ -31,9 +30,9 @@ export function ActionTable({ actions, showSchool }: { actions: DemoActionItem[]
           <Td><p className="font-medium text-ink">{a.title}</p><p className="text-xs">{a.pillarNumber ? `${PILLARS[a.pillarNumber - 1]?.shortName}, ` : ""}{SOURCES[a.sourceType].toLowerCase()}</p></Td>
           {showSchool && <Td><Link href={`/mentor/schools/${a.schoolId}`} className="text-primary hover:underline">{state.schools.find((s) => s.id === a.schoolId)?.name}</Link></Td>}
           <Td>{state.users.find((u) => u.id === a.ownerId)?.fullName}</Td>
-          <Td>{a.status === "open" ? <Due on={a.dueOn} overdue={a.dueOn < DEMO_TODAY} /> : <span className="text-xs">Closed {formatDisplayDate(a.completedAt)}</span>}</Td>
+          <Td>{a.status === "open" ? <Due on={a.dueOn} overdue={a.dueOn < today} /> : <span className="text-xs">Closed {formatDisplayDate(a.completedAt)}</span>}</Td>
           <Td><StatusLabel status={a.status} /></Td>
-          <Td right>{a.status === "open" && (a.ownerId === user.id || can(session.role, "action.create")) && <Button size="sm" variant="secondary" onClick={() => announce(run("completeAction", { id: a.id }))}>Mark done</Button>}</Td>
+          <Td right>{a.status === "open" && (a.ownerId === user.id || can(session.role, "action.create")) && <ActionButton size="sm" variant="secondary" onAction={() => run("completeAction", { id: a.id })}>Mark done</ActionButton>}</Td>
         </tr>
       ))}
     </Table>
@@ -41,12 +40,13 @@ export function ActionTable({ actions, showSchool }: { actions: DemoActionItem[]
 }
 
 export function OwnerSelect({ schoolId, ...props }: { schoolId: string } & React.ComponentProps<typeof Select>) {
-  const { state } = useDemoSession();
+  const { state } = useWorkspace();
   return <Select {...props}>{schoolStaff(state, schoolId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select>;
 }
 
 export function AddAction({ schoolId, pillarNumber, title = "", source, label = "Add action" }: { schoolId: string; pillarNumber?: number; title?: string; source?: keyof typeof SOURCES; label?: string }) {
-  const { session, run } = useDemoSession();
+  const today = useToday();
+  const { session, run } = useWorkspace();
   if (!can(session.role, "action.create")) return null;
   return (
     <Modal title="Add an improvement action" trigger={<Button size="sm" variant="secondary">{label}</Button>}>
@@ -55,7 +55,7 @@ export function AddAction({ schoolId, pillarNumber, title = "", source, label = 
           <Field label="Action"><Textarea name="title" defaultValue={title} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Owner"><OwnerSelect schoolId={schoolId} name="ownerId" /></Field>
-            <Field label="Due date"><Input type="date" name="dueOn" min={DEMO_TODAY} defaultValue={addDays(DEMO_TODAY, 14)} /></Field>
+            <Field label="Due date"><Input type="date" name="dueOn" min={today} defaultValue={addPlainDays(today, 14)} /></Field>
             <Field label="Pillar" className="sm:col-span-2"><Select name="pillar" defaultValue={pillarNumber ?? ""}><option value="">Whole school</option>{PILLARS.map((p) => <option key={p.number} value={p.number}>{p.name}</option>)}</Select></Field>
           </div>
         </ActionForm>
@@ -65,7 +65,8 @@ export function AddAction({ schoolId, pillarNumber, title = "", source, label = 
 }
 
 export function RecoveryList({ schoolId }: { schoolId: string }) {
-  const { state, session, run } = useDemoSession();
+  const today = useToday();
+  const { state, session, run } = useWorkspace();
   const plans = state.recoveryPlans.filter((r) => r.schoolId === schoolId);
   const manage = can(session.role, "recovery.manage");
   return (
@@ -81,7 +82,7 @@ export function RecoveryList({ schoolId }: { schoolId: string }) {
               <Field label="Expected result"><Textarea name="expected" /></Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Owner"><OwnerSelect schoolId={schoolId} name="ownerId" /></Field>
-                <Field label="Finish by"><Input type="date" name="dueOn" min={addDays(DEMO_TODAY, 1)} max={addDays(DEMO_TODAY, 30)} defaultValue={addDays(DEMO_TODAY, 21)} /></Field>
+                <Field label="Finish by"><Input type="date" name="dueOn" min={addPlainDays(today, 1)} max={addPlainDays(today, 30)} defaultValue={addPlainDays(today, 21)} /></Field>
               </div>
             </ActionForm>
           )}
@@ -111,7 +112,7 @@ export function RecoveryList({ schoolId }: { schoolId: string }) {
 }
 
 export function CheckInList({ schoolId }: { schoolId: string }) {
-  const { state } = useDemoSession();
+  const { state } = useWorkspace();
   const rows = state.checkIns.filter((c) => c.schoolId === schoolId).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
   if (!rows.length) return <Muted>No check-ins have been recorded.</Muted>;
   return (
@@ -126,7 +127,7 @@ export function CheckInList({ schoolId }: { schoolId: string }) {
 }
 
 export function VisitList({ schoolId }: { schoolId: string }) {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const rows = state.visits.filter((v) => v.schoolId === schoolId).sort((a, b) => b.month.localeCompare(a.month));
   if (!rows.length) return <Muted>No monthly visits have been planned.</Muted>;
   return (
@@ -136,7 +137,7 @@ export function VisitList({ schoolId }: { schoolId: string }) {
           key={v.id}
           title={v.heldOn ? `Visit held on ${formatDisplayDate(v.heldOn)}` : `Visit planned for ${formatDisplayDate(v.plannedOn)}`}
           description={v.principalAgreedByName ? `Agreed by ${v.principalAgreedByName}` : v.status === "held" ? "Waiting for the Principal's agreement" : undefined}
-          action={<div className="flex items-center gap-2"><StatusLabel status={v.status} />{v.status === "held" && can(session.role, "visit.agree") && <Button size="sm" onClick={() => announce(run("agreeVisit", { id: v.id }))}>Agree notes</Button>}</div>}
+          action={<div className="flex items-center gap-2"><StatusLabel status={v.status} />{v.status === "held" && can(session.role, "visit.agree") && <ActionButton size="sm" onAction={() => run("agreeVisit", { id: v.id })}>Agree notes</ActionButton>}</div>}
           flush={v.pillarNotes.length > 0}
         >
           {v.pillarNotes.length ? (
@@ -154,7 +155,7 @@ export function VisitList({ schoolId }: { schoolId: string }) {
 }
 
 export function SchoolActions({ schoolId }: { schoolId: string }) {
-  const { state, session } = useDemoSession();
+  const { state, session } = useWorkspace();
   const actions = state.actions.filter((a) => a.schoolId === schoolId);
   const open = actions.filter((a) => a.status === "open").length;
   return (

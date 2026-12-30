@@ -1,4 +1,4 @@
-import { SchoolLab } from "@/components/demo/school";
+import { SchoolLab } from "@/components/workspace/school";
 import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 

@@ -1,13 +1,13 @@
 import type {
-  DemoAuditQuestion,
-  DemoEvidenceRequirement,
-  DemoPlanTarget,
-  DemoSetting,
-  DemoState,
-} from "../types";
+  AuditQuestionRecord,
+  EvidenceRequirementRecord,
+  PlanTargetRecord,
+  SettingRecord,
+  WorkspaceState,
+} from "@/lib/workspace/types";
 
 /** Programme reference data. Mirrors supabase/seed/002_toolkit_2026_2.sql (Toolkit wording). */
-export const AUDIT_QUESTIONS: DemoAuditQuestion[] = [
+export const AUDIT_QUESTIONS: AuditQuestionRecord[] = [
   { id: "q-1-1", pillarNumber: 1, position: 1, text: "Do we have written rules for using AI?" },
   { id: "q-1-2", pillarNumber: 1, position: 2, text: "Do teachers use AI tools in lessons?" },
   { id: "q-1-3", pillarNumber: 1, position: 3, text: "Do we have working devices and internet for each class?" },
@@ -28,7 +28,7 @@ export const AUDIT_QUESTIONS: DemoAuditQuestion[] = [
   { id: "q-6-3", pillarNumber: 6, position: 3, text: "Do we publish a newsletter or magazine?" },
 ];
 
-export const EVIDENCE_REQUIREMENTS: DemoEvidenceRequirement[] = [
+export const EVIDENCE_REQUIREMENTS: EvidenceRequirementRecord[] = [
   { id: "er-1", pillarNumber: 1, key: "ev_p1_ai_policy", label: "AI use policy", requiresLinkForStudentMedia: false },
   { id: "er-2", pillarNumber: 1, key: "ev_p1_teacher_certs", label: "Teacher certificates", requiresLinkForStudentMedia: false },
   { id: "er-3", pillarNumber: 1, key: "ev_p1_lesson_bank", label: "AI lesson-plan bank", requiresLinkForStudentMedia: false },
@@ -59,8 +59,8 @@ export const EVIDENCE_REQUIREMENTS: DemoEvidenceRequirement[] = [
   { id: "er-28", pillarNumber: null, key: "ev_ws_impact_summary", label: "One-page impact summary", requiresLinkForStudentMedia: false },
 ];
 
-export function makePlanTargets(agreedOverrides: Record<string, number> = {}): DemoPlanTarget[] {
-  const templates: Array<Omit<DemoPlanTarget, "id" | "agreedValue">> = [
+export function makePlanTargets(agreedOverrides: Record<string, number> = {}): PlanTargetRecord[] {
+  const templates: Array<Omit<PlanTargetRecord, "id" | "agreedValue">> = [
     { pillarNumber: 1, key: "p1_teachers_certified", label: "Teachers with AI certification", unit: "%", suggestedValue: 40, scorecardAreaKey: "teacher_competency" },
     { pillarNumber: 1, key: "p1_certified_monthly_lesson", label: "Certified teachers adding a lesson each month", unit: "%", suggestedValue: 80, scorecardAreaKey: "ai_in_teaching" },
     { pillarNumber: 1, key: "p1_students_capsules", label: "Students completing AI capsules", unit: "%", suggestedValue: 90 },
@@ -88,7 +88,7 @@ export function makePlanTargets(agreedOverrides: Record<string, number> = {}): D
   }));
 }
 
-export const PILLAR_LEVELS: DemoState["pillarLevelDescriptions"] = [
+export const PILLAR_LEVELS: WorkspaceState["pillarLevelDescriptions"] = [
   { pillarNumber: 1, level: 1, title: "Starting", description: "No common AI rules or training" },
   { pillarNumber: 1, level: 2, title: "Developing", description: "Policy ready, some teachers trained" },
   { pillarNumber: 1, level: 3, title: "Established", description: "AI lessons run every month" },
@@ -115,7 +115,7 @@ export const PILLAR_LEVELS: DemoState["pillarLevelDescriptions"] = [
   { pillarNumber: 6, level: 4, title: "Leading", description: "Staff lead training, growth shown with data" },
 ];
 
-export const SETTINGS: DemoSetting[] = [
+export const SETTINGS: SettingRecord[] = [
   { key: "working_days", label: "Working week for due dates", description: "Default working days used to calculate report deadlines.", value: "Monday to Saturday (3 working days)", updatedAt: "2026-04-01" },
   { key: "programme_version", label: "Active toolkit version", description: "Reference version used for new readiness audits and targets.", value: "2026.2", updatedAt: "2026-04-01" },
   { key: "pillar_behind_rule", label: "Behind-plan flag threshold", description: "Flags a pillar when 2+ reports are >5 working days late or score <80% target.", value: "2 late reports (>5 days) OR <80% target", updatedAt: "2026-04-01" },

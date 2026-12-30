@@ -13,14 +13,14 @@ import type { PillarProgress } from "@/features/scorecards/pillar-progress";
 import type { Registration } from "@/features/registrations/types";
 import type { Quarter } from "@/lib/programme-year";
 
-/** The persona currently being demonstrated. */
-export type DemoSession = {
+/** Who is acting, and in which role. */
+export type ActingAs = {
   userId: string;
   role: AppRole;
   schoolId: string | null;
 };
 
-export type DemoUser = {
+export type UserRecord = {
   id: string;
   fullName: string;
   email: string;
@@ -38,7 +38,7 @@ export type DemoUser = {
   isActive: boolean;
 };
 
-export type DemoOnboardingItem = {
+export type OnboardingItemRecord = {
   id: string;
   schoolId: string;
   key: string;
@@ -49,7 +49,7 @@ export type DemoOnboardingItem = {
   completedAt?: string;
 };
 
-export type DemoClassSection = {
+export type ClassSectionRecord = {
   id: string;
   schoolId: string;
   grade: number;
@@ -58,7 +58,7 @@ export type DemoClassSection = {
   boysCount: number;
 };
 
-export type DemoClubChapter = {
+export type ClubChapterRecord = {
   id: string;
   schoolId: string;
   name: string;
@@ -66,13 +66,13 @@ export type DemoClubChapter = {
   meetingDay: string;
 };
 
-export type DemoPillarLead = {
+export type PillarLeadRecord = {
   schoolId: string;
   pillarNumber: number;
   userId: string;
 };
 
-export type DemoSchool = {
+export type SchoolRecord = {
   id: string;
   name: string;
   board: string;
@@ -86,13 +86,13 @@ export type DemoSchool = {
   sessionEndsOn: string;
   teacherCount: number;
   studentCount: number;
-  onboardingItems: DemoOnboardingItem[];
-  classSections: DemoClassSection[];
-  clubChapters: DemoClubChapter[];
-  pillarLeads: DemoPillarLead[];
+  onboardingItems: OnboardingItemRecord[];
+  classSections: ClassSectionRecord[];
+  clubChapters: ClubChapterRecord[];
+  pillarLeads: PillarLeadRecord[];
 };
 
-export type DemoMentorAssignment = {
+export type MentorAssignmentRecord = {
   id: string;
   schoolId: string;
   mentorId: string;
@@ -103,7 +103,7 @@ export type DemoMentorAssignment = {
   handoverNote?: string;
 };
 
-export type DemoInvitation = {
+export type InvitationRecord = {
   id: string;
   email: string;
   fullName: string;
@@ -114,35 +114,35 @@ export type DemoInvitation = {
   createdAt: string;
 };
 
-export type DemoAuditQuestion = {
+export type AuditQuestionRecord = {
   id: string;
   pillarNumber: number;
   position: 1 | 2 | 3;
   text: string;
 };
 
-export type DemoAuditAnswer = {
+export type AuditAnswerRecord = {
   questionId: string;
   answer: "yes" | "partly" | "no";
   note: string;
 };
 
-export type DemoSurveyTotal = {
+export type SurveyTotalRecord = {
   survey: "teacher_ai" | "student_ai" | "student_cyber";
   respondents: number;
   averageScore: number;
 };
 
-export type DemoAudit = {
+export type AuditRecord = {
   id: string;
   schoolId: string;
   status: AuditStatus;
   visitOn: string;
   dueOn: string;
-  answers: DemoAuditAnswer[];
+  answers: AuditAnswerRecord[];
   pillarLevels: Record<number, { level: 1 | 2 | 3 | 4; suggestedLevel: 1 | 2 | 3 | 4 }>;
   gaps: string[];
-  surveys: DemoSurveyTotal[];
+  surveys: SurveyTotalRecord[];
   signedByPrincipalAt?: string;
   signedByPrincipalName?: string;
   signedByMentorAt?: string;
@@ -151,7 +151,7 @@ export type DemoAudit = {
   returnReason?: string;
 };
 
-export type DemoBlockedDate = {
+export type BlockedDateRecord = {
   id: string;
   schoolId: string;
   startsOn: string;
@@ -160,7 +160,7 @@ export type DemoBlockedDate = {
   label: string;
 };
 
-export type DemoPlanTarget = {
+export type PlanTargetRecord = {
   id: string;
   pillarNumber: number;
   key: string;
@@ -171,28 +171,28 @@ export type DemoPlanTarget = {
   scorecardAreaKey?: string;
 };
 
-export type DemoAnnualPlan = {
+export type AnnualPlanRecord = {
   id: string;
   schoolId: string;
   version: number;
   status: PlanStatus;
   goals: string[];
   startsLaterPillars: Record<number, string>;
-  targets: DemoPlanTarget[];
+  targets: PlanTargetRecord[];
   submittedAt?: string;
   decidedByName?: string;
   decidedAt?: string;
   returnReason?: string;
 };
 
-export type DemoActivityCheck = {
+export type ActivityCheckRecord = {
   key: "approval" | "room_devices" | "consent" | "safety_plan";
   label: string;
   isDone: boolean;
   notNeededReason?: string;
 };
 
-export type DemoActivityReport = {
+export type ActivityReportRecord = {
   id: string;
   activityId: string;
   conductedOn: string;
@@ -214,7 +214,7 @@ export type DemoActivityReport = {
   reviewedAt?: string;
 };
 
-export type DemoActivity = {
+export type ActivityRecord = {
   id: string;
   schoolId: string;
   pillarNumber: number;
@@ -241,16 +241,16 @@ export type DemoActivity = {
   sectionsCovered: string[];
   clashOverrideReason?: string;
   status: ActivityStatus;
-  checks: DemoActivityCheck[];
+  checks: ActivityCheckRecord[];
   approvedByName?: string;
   approvedAt?: string;
   returnReason?: string;
   cancelReason?: string;
   updates: Array<{ id: string; at: string; byName: string; text: string }>;
-  report?: DemoActivityReport;
+  report?: ActivityReportRecord;
 };
 
-export type DemoEvidenceRequirement = {
+export type EvidenceRequirementRecord = {
   id: string;
   pillarNumber: number | null; // null = whole school
   key: string;
@@ -258,7 +258,7 @@ export type DemoEvidenceRequirement = {
   requiresLinkForStudentMedia: boolean;
 };
 
-export type DemoEvidenceItem = {
+export type EvidenceItemRecord = {
   id: string;
   schoolId: string;
   requirementId: string;
@@ -275,7 +275,7 @@ export type DemoEvidenceItem = {
   reviewedAt?: string;
 };
 
-export type DemoLabLog = {
+export type LabLogRecord = {
   id: string;
   schoolId: string;
   weekStartsOn: string;
@@ -283,7 +283,7 @@ export type DemoLabLog = {
   used: number;
 };
 
-export type DemoCheckIn = {
+export type CheckInRecord = {
   id: string;
   schoolId: string;
   mentorId: string;
@@ -294,7 +294,7 @@ export type DemoCheckIn = {
   nextStep: string;
 };
 
-export type DemoVisit = {
+export type VisitRecord = {
   id: string;
   schoolId: string;
   mentorId: string;
@@ -314,7 +314,7 @@ export type DemoVisit = {
   principalAgreedAt?: string;
 };
 
-export type DemoActionItem = {
+export type ActionItemRecord = {
   id: string;
   schoolId: string;
   sourceType: "audit" | "check_in" | "visit" | "scorecard" | "manual";
@@ -326,7 +326,7 @@ export type DemoActionItem = {
   completedAt?: string;
 };
 
-export type DemoRecoveryPlan = {
+export type RecoveryPlanRecord = {
   id: string;
   schoolId: string;
   pillarNumber: number;
@@ -341,7 +341,7 @@ export type DemoRecoveryPlan = {
 };
 
 /** Year-to-date counts the coordinator confirms each quarter (no accepted report produces them). */
-export type DemoIndicatorCounts = {
+export type IndicatorCountsRecord = {
   schoolId: string;
   quarter: Quarter;
   certifiedTeachers: number;
@@ -349,14 +349,14 @@ export type DemoIndicatorCounts = {
   confirmedByName: string;
 };
 
-export type DemoScorecardSnapshot = {
+export type ScorecardSnapshotRecord = {
   capturedAt: string;
   metrics: CalculatedMetric[];
   pillars: PillarProgress[];
   overall: number | null;
 };
 
-export type DemoScorecard = {
+export type ScorecardRecord = {
   id: string;
   schoolId: string;
   period: Quarter;
@@ -364,7 +364,7 @@ export type DemoScorecard = {
   status: ScorecardStatus;
   answers: Record<string, string>;
   /** Frozen when the coordinator prepares the scorecard. Never recalculated afterwards. */
-  snapshot?: DemoScorecardSnapshot;
+  snapshot?: ScorecardSnapshotRecord;
   preparedByName?: string;
   principalSignedByName?: string;
   principalSignedAt?: string;
@@ -376,7 +376,7 @@ export type DemoScorecard = {
   correctionReason?: string;
 };
 
-export type DemoNotification = {
+export type NotificationRecord = {
   id: string;
   userId: string;
   title: string;
@@ -387,7 +387,7 @@ export type DemoNotification = {
   createdAt: string;
 };
 
-export type DemoAuditLogEntry = {
+export type AuditLogEntryRecord = {
   id: string;
   at: string;
   actorName: string;
@@ -397,7 +397,7 @@ export type DemoAuditLogEntry = {
   summary: string;
 };
 
-export type DemoSetting = {
+export type SettingRecord = {
   key: string;
   label: string;
   description: string;
@@ -405,38 +405,44 @@ export type DemoSetting = {
   updatedAt: string;
 };
 
-export type DemoRegistration = Registration;
+export type RegistrationRecord = Registration;
 
-export type DemoState = {
+/**
+ * Everything the school screens read. Demo Mode fills it from sample data in the browser. Live mode
+ * fills it from the database, limited to what the signed-in person may see.
+ */
+export type WorkspaceState = {
+  /** Today's date in India. Demo Mode uses its fixed date. */
+  today: string;
   /** Increments for every generated id. */
   sequence: number;
-  session: DemoSession | null;
-  users: DemoUser[];
-  schools: DemoSchool[];
-  mentorAssignments: DemoMentorAssignment[];
-  invitations: DemoInvitation[];
-  registrations: DemoRegistration[];
-  auditQuestions: DemoAuditQuestion[];
+  session: ActingAs | null;
+  users: UserRecord[];
+  schools: SchoolRecord[];
+  mentorAssignments: MentorAssignmentRecord[];
+  invitations: InvitationRecord[];
+  registrations: RegistrationRecord[];
+  auditQuestions: AuditQuestionRecord[];
   pillarLevelDescriptions: Array<{
     pillarNumber: number;
     level: 1 | 2 | 3 | 4;
     title: string;
     description: string;
   }>;
-  audits: DemoAudit[];
-  blockedDates: DemoBlockedDate[];
-  annualPlans: DemoAnnualPlan[];
-  activities: DemoActivity[];
-  evidenceRequirements: DemoEvidenceRequirement[];
-  evidenceItems: DemoEvidenceItem[];
-  labLogs: DemoLabLog[];
-  checkIns: DemoCheckIn[];
-  visits: DemoVisit[];
-  actions: DemoActionItem[];
-  recoveryPlans: DemoRecoveryPlan[];
-  indicators: DemoIndicatorCounts[];
-  scorecards: DemoScorecard[];
-  notifications: DemoNotification[];
-  auditLog: DemoAuditLogEntry[];
-  settings: DemoSetting[];
+  audits: AuditRecord[];
+  blockedDates: BlockedDateRecord[];
+  annualPlans: AnnualPlanRecord[];
+  activities: ActivityRecord[];
+  evidenceRequirements: EvidenceRequirementRecord[];
+  evidenceItems: EvidenceItemRecord[];
+  labLogs: LabLogRecord[];
+  checkIns: CheckInRecord[];
+  visits: VisitRecord[];
+  actions: ActionItemRecord[];
+  recoveryPlans: RecoveryPlanRecord[];
+  indicators: IndicatorCountsRecord[];
+  scorecards: ScorecardRecord[];
+  notifications: NotificationRecord[];
+  auditLog: AuditLogEntryRecord[];
+  settings: SettingRecord[];
 };

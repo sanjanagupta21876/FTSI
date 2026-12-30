@@ -4,21 +4,21 @@ import { useSyncExternalStore } from "react";
 import type { RegistrationSubmission } from "@/features/registrations/types";
 import { createInitialDemoState } from "./seed";
 import { execute, submitRegistration, type CommandInput, type CommandName, type Outcome } from "./engine";
-import { isSessionValid, sessionUser } from "./selectors";
-import type { DemoSession, DemoState, DemoUser } from "./types";
+import { isSessionValid, sessionUser } from "@/lib/workspace/selectors";
+import type { ActingAs, WorkspaceState, UserRecord } from "@/lib/workspace/types";
 
 /**
  * Demo Mode data lives only in this browser. Nothing here imports Supabase or calls a server, so
  * demonstration records cannot reach a real programme database.
  */
-export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v3";
+export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v4";
 
 const INITIAL = createInitialDemoState();
-let current: DemoState = INITIAL;
+let current: WorkspaceState = INITIAL;
 let loaded = false;
 const listeners = new Set<() => void>();
 
-function isDemoState(value: unknown): value is DemoState {
+function isDemoState(value: unknown): value is WorkspaceState {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
@@ -27,7 +27,7 @@ function isDemoState(value: unknown): value is DemoState {
   );
 }
 
-function read(): DemoState {
+function read(): WorkspaceState {
   try {
     const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
@@ -38,7 +38,7 @@ function read(): DemoState {
 }
 
 /** Returns false when the browser refused to store the change (private window or full storage). */
-function commit(next: DemoState): boolean {
+function commit(next: WorkspaceState): boolean {
   current = next;
   listeners.forEach((l) => l());
   try {
@@ -76,18 +76,18 @@ function register(input: RegistrationSubmission): Outcome {
   return outcome;
 }
 
-function enter(session: DemoSession): boolean {
+function enter(session: ActingAs): boolean {
   if (!isSessionValid(current, session)) return false;
   commit({ ...current, session });
   return true;
 }
 
 export type DemoStore = {
-  state: DemoState;
+  state: WorkspaceState;
   /** False during server rendering and the first client paint. */
   isReady: boolean;
-  session: DemoSession | null;
-  user: DemoUser | undefined;
+  session: ActingAs | null;
+  user: UserRecord | undefined;
   run: typeof run;
   register: typeof register;
   enter: typeof enter;

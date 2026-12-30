@@ -1,16 +1,17 @@
 "use client";
 
+import { useToday } from "@/components/workspace/context";
 import Link from "next/link";
 import { Muted, Section } from "@/components/shared/kit";
 import { PageHeader } from "@/components/shared/page-header";
 import { PillarMark } from "@/components/shared/pillar-mark";
 import { Badge } from "@/components/ui/badge";
 import { nextToolkitStep } from "@/lib/constants/pillar-steps";
-import { DEMO_TODAY } from "@/lib/demo/clock";
-import { activityReportDue, reportDaysLate } from "@/lib/demo/selectors";
+import { activityReportDue, reportDaysLate } from "@/lib/workspace/selectors";
 import { CreateActivity, ToDo, Today, useSchoolHome } from "./parts";
 
 export function PillarLeadHome({ schoolId }: { schoolId: string }) {
+  const today = useToday();
   const { state, user, school, base } = useSchoolHome(schoolId);
   const own = school.pillarLeads.filter((l) => l.userId === user.id).map((l) => l.pillarNumber).sort();
   return (
@@ -22,7 +23,7 @@ export function PillarLeadHome({ schoolId }: { schoolId: string }) {
         {own.length ? (
           <ul className="divide-y divide-border">
             {own.map((n) => {
-              const step = nextToolkitStep(n, DEMO_TODAY);
+              const step = nextToolkitStep(n, today);
               const late = state.activities.filter((a) => a.schoolId === schoolId && a.pillarNumber === n && reportDaysLate(state, a, activityReportDue(state, a)) > 0).length;
               return (
                 <li key={n} className="relative space-y-1 py-3 first:pt-0 last:pb-0">

@@ -1,9 +1,10 @@
-import type { DemoAudit, DemoAuditAnswer, DemoEvidenceItem, DemoScorecard, DemoState } from "../types";
+import { DEMO_TODAY } from "../clock";
+import type { AuditRecord, AuditAnswerRecord, EvidenceItemRecord, ScorecardRecord, WorkspaceState } from "@/lib/workspace/types";
 import { getSuggestedPillarLevel } from "@/lib/constants/pillars";
 import type { Quarter } from "@/lib/programme-year";
-import { liveSnapshot } from "../selectors";
+import { liveSnapshot } from "@/lib/workspace/selectors";
 import { ACTIVITIES, BLOCKED_DATES } from "./activities";
-import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "./reference";
+import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "@/lib/workspace/reference";
 import { REGISTRATIONS } from "./registrations";
 import { SCHOOLS, USERS } from "./schools";
 
@@ -19,15 +20,15 @@ function audit(
   gaps: string[],
   surveys: [number, number, number, number, number, number] | null,
   signed?: { principal: string; mentor: string; on: string },
-): DemoAudit {
+): AuditRecord {
   const words = { y: "yes", p: "partly", n: "no" } as const;
   const notes = {
     yes: "",
     partly: "In place for some grades only.",
     no: "Not started. Included in the year plan discussion.",
   };
-  const answers: DemoAuditAnswer[] = [];
-  const pillarLevels: DemoAudit["pillarLevels"] = {};
+  const answers: AuditAnswerRecord[] = [];
+  const pillarLevels: AuditRecord["pillarLevels"] = {};
   pattern.forEach((code, i) => {
     const own = AUDIT_QUESTIONS.filter((q) => q.pillarNumber === i + 1);
     const given = own.flatMap((q, n) => {
@@ -69,9 +70,9 @@ function audit(
 }
 
 /* Evidence rows: checklist number, date, status, optional mentor note. */
-type EvidenceRow = [number: number, on: string, status?: DemoEvidenceItem["status"], note?: string];
+type EvidenceRow = [number: number, on: string, status?: EvidenceItemRecord["status"], note?: string];
 
-function evidence(prefix: string, schoolId: string, mentor: string, rows: EvidenceRow[]): DemoEvidenceItem[] {
+function evidence(prefix: string, schoolId: string, mentor: string, rows: EvidenceRow[]): EvidenceItemRecord[] {
   return rows.map(([number, evidenceOn, status = "accepted", note], i) => {
     const requirement = EVIDENCE_REQUIREMENTS[number - 1]!;
     return {
@@ -101,9 +102,10 @@ function labWeeks(schoolId: string, timetabled: number, rows: Record<string, num
   }));
 }
 
-export function createInitialDemoState(): DemoState {
-  const state: DemoState = {
+export function createInitialDemoState(): WorkspaceState {
+  const state: WorkspaceState = {
     sequence: 100,
+    today: DEMO_TODAY,
     session: null,
     users: structuredClone(USERS),
     schools: structuredClone(SCHOOLS),
@@ -244,12 +246,12 @@ export function createInitialDemoState(): DemoState {
   const scorecard = (
     schoolId: string,
     period: Quarter,
-    status: DemoScorecard["status"],
+    status: ScorecardRecord["status"],
     people: { coordinator: string; principal: string; mentor: string },
     dates: { prepared?: string; signed?: string; released?: string },
     /** Improved, behind, help needed, next step. */
     answers: [string, string, string, string] | null,
-  ): DemoScorecard => {
+  ): ScorecardRecord => {
     return {
       id: `sc-${schoolId}-${period}-1`,
       schoolId,

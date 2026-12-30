@@ -1,4 +1,4 @@
-import { SchoolCalendar } from "@/components/demo/school-calendar";
+import { SchoolCalendar } from "@/components/workspace/school-calendar";
 import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 

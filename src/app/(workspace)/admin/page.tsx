@@ -1,4 +1,4 @@
-import { AdminHome } from "@/components/demo/home/office";
+import { AdminHome } from "@/components/workspace/home/office";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/database/server";
 import { sessionCan } from "@/lib/auth/guards";

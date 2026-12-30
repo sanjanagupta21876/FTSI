@@ -3,11 +3,10 @@
 import { TeamPage } from "@/features/team/components/team-page";
 import type { TeamActions } from "@/features/team/types";
 import { can } from "@/lib/auth/permissions";
-import { activeMentorId } from "@/lib/demo/selectors";
-import type { DemoStore } from "@/lib/demo/store";
-import { useDemoSession } from "./shell";
+import { activeMentorId } from "@/lib/workspace/selectors";
+import { useWorkspace, type Workspace } from "@/components/workspace/context";
 
-export const teamActions = (run: DemoStore["run"]): TeamActions => ({
+export const teamActions = (run: Workspace["run"]): TeamActions => ({
   addClass: (input) => run("addClassSection", input),
   removeClass: (input) => run("removeClassSection", input),
   setPillarLead: (input) => run("setPillarLead", input),
@@ -15,7 +14,7 @@ export const teamActions = (run: DemoStore["run"]): TeamActions => ({
 });
 
 export function SchoolTeam({ schoolId }: { schoolId: string }) {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const school = state.schools.find((s) => s.id === schoolId);
   if (!school) return null;
   const name = (id: string | undefined) => state.users.find((u) => u.id === id)?.fullName;

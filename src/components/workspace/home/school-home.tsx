@@ -7,7 +7,7 @@ import { StageBar } from "@/components/shared/stage-bar";
 import { StatusLabel } from "@/components/shared/status-label";
 import { TaskList } from "@/components/shared/task-list";
 import { PILLARS } from "@/lib/constants/pillars";
-import { currentProgress, schoolProblems, schoolStages } from "@/lib/demo/selectors";
+import { currentProgress, schoolProblems, schoolStages } from "@/lib/workspace/selectors";
 import { CoordinatorHome } from "./coordinator";
 import { LevelProfile, useSchoolHome } from "./parts";
 import { PillarLeadHome } from "./pillar-lead";

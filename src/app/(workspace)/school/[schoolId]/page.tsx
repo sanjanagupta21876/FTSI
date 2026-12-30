@@ -1,4 +1,4 @@
-import { SchoolHome } from "@/components/demo/home/school-home";
+import { SchoolHome } from "@/components/workspace/home/school-home";
 import Link from "next/link";
 import { Activity, CheckSquare, FileSpreadsheet, ListChecks, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";

@@ -8,18 +8,18 @@ import { SchoolsPage } from "@/features/schools/components/schools-page";
 import type { SchoolActions } from "@/features/schools/types";
 import { can } from "@/lib/auth/permissions";
 import { DEMO_TODAY } from "@/lib/demo/clock";
-import { activeMentorId, currentProgress, currentStageName } from "@/lib/demo/selectors";
-import type { DemoStore } from "@/lib/demo/store";
-import type { DemoState } from "@/lib/demo/types";
-import { teamActions } from "./school-team";
-import { useDemoSession } from "./shell";
+import { activeMentorId, currentProgress, currentStageName } from "@/lib/workspace/selectors";
+import type { Workspace } from "@/components/workspace/context";
+import type { WorkspaceState } from "@/lib/workspace/types";
+import { teamActions } from "@/components/workspace/school-team";
+import { useWorkspace } from "@/components/workspace/context";
 
 /* Demo Mode versions of the live pages: the same screens, fed from the sample data in this browser. */
 
-type Run = DemoStore["run"];
+type Run = Workspace["run"];
 
-const userName = (state: DemoState, id: string | undefined) => state.users.find((u) => u.id === id)?.fullName ?? null;
-const listMentors = (state: DemoState) => state.users.filter((u) => u.internalRoles.includes("mentor") && u.isActive).map((u) => ({ id: u.id, name: u.fullName }));
+const userName = (state: WorkspaceState, id: string | undefined) => state.users.find((u) => u.id === id)?.fullName ?? null;
+const listMentors = (state: WorkspaceState) => state.users.filter((u) => u.internalRoles.includes("mentor") && u.isActive).map((u) => ({ id: u.id, name: u.fullName }));
 
 const mentorActions = (run: Run): MentorActions => ({
   proposeMentor: (input) => run("proposeMentor", input),
@@ -37,7 +37,7 @@ const schoolActions = (run: Run): SchoolActions => ({
 });
 
 export function AdminSchools() {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   return (
     <SchoolsPage
       schools={state.schools.map((s) => ({
@@ -50,7 +50,7 @@ export function AdminSchools() {
 }
 
 export function AdminSchoolDetail({ schoolId }: { schoolId: string }) {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const s = state.schools.find((x) => x.id === schoolId);
   if (!s) return <NoPermissionState message="We could not find that school." backHref="/admin/schools" backLabel="Back to schools" />;
 
@@ -83,7 +83,7 @@ export function AdminSchoolDetail({ schoolId }: { schoolId: string }) {
 }
 
 export function AdminMentors() {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const proposals = state.mentorAssignments.filter((a) => a.status === "proposed");
   return (
     <MentorsPage

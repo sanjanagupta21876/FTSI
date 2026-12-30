@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { formatDisplayDate } from "@/lib/dates";
 import { DEMO_TODAY } from "@/lib/demo/clock";
-import { homePath, listPersonas, personaId } from "@/lib/demo/selectors";
+import { homePath, listPersonas, personaId } from "@/lib/workspace/selectors";
 import { useDemo } from "@/lib/demo/store";
 import { clearAllDrafts } from "@/lib/form-draft";
 import { announce } from "@/components/shared/kit";

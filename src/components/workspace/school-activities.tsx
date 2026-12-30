@@ -11,13 +11,13 @@ import { Table, Td } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
 import { PILLARS } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
-import { activityGroup, activityReportDue, schoolStaff, type ActivityGroup } from "@/lib/demo/selectors";
-import type { DemoActivity } from "@/lib/demo/types";
+import { activityGroup, activityReportDue, schoolStaff, type ActivityGroup } from "@/lib/workspace/selectors";
+import type { ActivityRecord } from "@/lib/workspace/types";
 import { CreateActivity } from "./home/parts";
-import { useDemoSession } from "./shell";
+import { useWorkspace } from "@/components/workspace/context";
 
-export function ActivityList({ rows, empty = "No activities here.", hidePillar }: { rows: DemoActivity[]; empty?: string; hidePillar?: boolean }) {
-  const { state } = useDemoSession();
+export function ActivityList({ rows, empty = "No activities here.", hidePillar }: { rows: ActivityRecord[]; empty?: string; hidePillar?: boolean }) {
+  const { state } = useWorkspace();
   return (
     <Table caption="Activities" empty={empty} head={["Activity", ...(hidePillar ? [] : ["Pillar"]), "Teacher", "Date", "Status"]}>
       {rows.map((a) => (
@@ -40,14 +40,14 @@ const EMPTY: Record<string, string> = {
 };
 
 export function SchoolActivities({ schoolId }: { schoolId: string }) {
-  const { state, session } = useDemoSession();
+  const { state, session } = useWorkspace();
   const [pillar, setPillar] = React.useState("all");
   const [owner, setOwner] = React.useState("all");
   const rows = state.activities.filter((a) => a.schoolId === schoolId && (pillar === "all" || a.pillarNumber === Number(pillar)) && (owner === "all" || a.teacherId === owner));
-  const oldest = (a: DemoActivity, b: DemoActivity) => a.plannedOn.localeCompare(b.plannedOn);
-  const newest = (a: DemoActivity, b: DemoActivity) => oldest(b, a);
-  const group = (g: ActivityGroup) => rows.filter((a) => activityGroup(a, session) === g);
-  const tab = (value: string, label: string, items: DemoActivity[]) => ({ value, label, count: items.length, content: <Section title={`${label}: ${items.length}`} flush><ActivityList rows={items} empty={EMPTY[value]} /></Section> });
+  const oldest = (a: ActivityRecord, b: ActivityRecord) => a.plannedOn.localeCompare(b.plannedOn);
+  const newest = (a: ActivityRecord, b: ActivityRecord) => oldest(b, a);
+  const group = (g: ActivityGroup) => rows.filter((a) => activityGroup(a, session, state.today) === g);
+  const tab = (value: string, label: string, items: ActivityRecord[]) => ({ value, label, count: items.length, content: <Section title={`${label}: ${items.length}`} flush><ActivityList rows={items} empty={EMPTY[value]} /></Section> });
   return (
     <div className="space-y-5">
       <PageHeader title="Activities" actions={<CreateActivity schoolId={schoolId} />} />

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { DEMO_TODAY } from "./clock";
 import { nextToolkitStep, PILLAR_STEPS } from "@/lib/constants/pillar-steps";
 import { canOpenAdminSection, canOpenSchoolPage, type AdminSection } from "@/lib/auth/permissions";
 import { createInitialDemoState } from "./seed";
-import { WEEK_TASK_LIMIT, activityGroup, agreedLevels, listPersonas, mentorNextAction, myUpcoming, officeTasks, pendingApprovals, schoolProblems, schoolTasks, schoolsNeedingAttention, waitingForOthers, weekTasks, type Task } from "./selectors";
+import { WEEK_TASK_LIMIT, activityGroup, agreedLevels, listPersonas, mentorNextAction, myUpcoming, officeTasks, pendingApprovals, schoolProblems, schoolTasks, schoolsNeedingAttention, waitingForOthers, weekTasks, type Task } from "@/lib/workspace/selectors";
 
 const state = createInitialDemoState();
 const people = listPersonas(state);
@@ -66,11 +67,11 @@ describe("home page details", () => {
     const by = (userId: string) => people.find((p) => p.userId === userId)!;
     const due = state.activities.find((a) => a.id === "act-h-19")!;
     const waiting = state.activities.find((a) => a.id === "act-h-20")!;
-    expect(activityGroup(due, by("u-h-teacher"))).toBe("todo");
-    expect(activityGroup(due, by("u-h-principal"))).toBe("other");
-    expect(activityGroup(waiting, by("u-h-principal"))).toBe("todo");
-    expect(activityGroup(waiting, by("u-h-teacher"))).toBe("upcoming");
-    expect(activityGroup({ ...due, status: "accepted" }, by("u-h-teacher"))).toBe("done");
+    expect(activityGroup(due, by("u-h-teacher"), DEMO_TODAY)).toBe("todo");
+    expect(activityGroup(due, by("u-h-principal"), DEMO_TODAY)).toBe("other");
+    expect(activityGroup(waiting, by("u-h-principal"), DEMO_TODAY)).toBe("todo");
+    expect(activityGroup(waiting, by("u-h-teacher"), DEMO_TODAY)).toBe("upcoming");
+    expect(activityGroup({ ...due, status: "accepted" }, by("u-h-teacher"), DEMO_TODAY)).toBe("done");
   });
   it("finds the Toolkit step for the month", () => {
     for (const n of [1, 2, 3, 4, 5, 6]) expect(PILLAR_STEPS[n]).toHaveLength(7);

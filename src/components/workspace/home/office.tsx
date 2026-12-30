@@ -1,5 +1,6 @@
 "use client";
 
+import { useToday } from "@/components/workspace/context";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -11,10 +12,8 @@ import { Table, Td } from "@/components/ui/table";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { progressBand } from "@/features/scorecards/pillar-progress";
 import { PILLARS, getAuditStage } from "@/lib/constants/pillars";
-import { formatDisplayDate } from "@/lib/dates";
-import { DEMO_TODAY } from "@/lib/demo/clock";
-import { addDays } from "@/lib/demo/engine";
-import { activityReportDue, officeTasks, reportDaysLate, schoolsNeedingAttention } from "@/lib/demo/selectors";
+import { addPlainDays, formatDisplayDate } from "@/lib/dates";
+import { activityReportDue, officeTasks, reportDaysLate, schoolsNeedingAttention } from "@/lib/workspace/selectors";
 import { levelTotal, mean, useProgramme, type ProgrammeRow } from "../programme";
 
 const sum = (rows: ProgrammeRow[], key: keyof ProgrammeRow["workload"]) => rows.reduce((n, r) => n + r.workload[key], 0);
@@ -118,12 +117,13 @@ function PillarTables() {
 }
 
 function MentorTable() {
+  const today = useToday();
   const { state, rows } = useProgramme();
   const mentors = state.users.filter((u) => u.internalRoles.includes("mentor")).map((m) => {
     const own = rows.filter((r) => r.mentor?.id === m.id);
     const reviewed = state.activities.filter((a) => a.report?.reviewedByName === m.fullName).length;
     const last = state.checkIns.filter((c) => c.mentorId === m.id).map((c) => c.heldOn).sort().at(-1);
-    return { m, own, reviewed, waiting: sum(own, "reportsToReview") + sum(own, "evidenceToReview"), visits: state.visits.filter((v) => v.mentorId === m.id && v.month === `${DEMO_TODAY.slice(0, 7)}-01` && v.status !== "planned").length, last, progress: mean(own.map((r) => r.progress.overall)) };
+    return { m, own, reviewed, waiting: sum(own, "reportsToReview") + sum(own, "evidenceToReview"), visits: state.visits.filter((v) => v.mentorId === m.id && v.month === `${today.slice(0, 7)}-01` && v.status !== "planned").length, last, progress: mean(own.map((r) => r.progress.overall)) };
   });
   return (
       <Section title="Mentor performance" flush>
@@ -137,13 +137,14 @@ function MentorTable() {
 }
 
 function FollowUps() {
+  const today = useToday();
   const { state } = useProgramme();
   const name = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "Merapath";
   const overdue = state.activities.map((a) => ({ a, due: activityReportDue(state, a) })).map((x) => ({ ...x, late: reportDaysLate(state, x.a, x.due) })).filter((x) => x.late > 0).sort((x, y) => y.late - x.late);
   const approvals = state.activities.filter((a) => a.status === "submitted").sort((a, b) => a.plannedOn.localeCompare(b.plannedOn));
   const plans = state.annualPlans.filter((p) => p.status === "submitted");
   const evidence = state.evidenceItems.filter((e) => e.status === "returned" || e.status === "added");
-  const visits = state.visits.filter((v) => v.status === "planned" && v.plannedOn <= addDays(DEMO_TODAY, 30));
+  const visits = state.visits.filter((v) => v.status === "planned" && v.plannedOn <= addPlainDays(today, 30));
   return (
     <div className="space-y-5">
       <Section title="Overdue activity reports" flush>
@@ -165,7 +166,7 @@ function FollowUps() {
           {evidence.length ? <ul className="divide-y divide-border">{evidence.map((e) => <QueueItem key={e.id} href={`/school/${e.schoolId}/evidence`} title={e.title} detail={name(e.schoolId)} aside={<StatusLabel status={e.status} />} />)}</ul> : <Muted>No evidence needs follow-up.</Muted>}
         </Section>
         <Section title="Upcoming mentor visits">
-          {visits.length ? <ul className="divide-y divide-border">{visits.map((v) => <QueueItem key={v.id} href={`/school/${v.schoolId}/actions`} title={name(v.schoolId)} detail={state.users.find((u) => u.id === v.mentorId)?.fullName ?? ""} aside={<Due on={v.plannedOn} overdue={v.plannedOn < DEMO_TODAY} />} />)}</ul> : <Muted>No visits are planned in the next 30 days.</Muted>}
+          {visits.length ? <ul className="divide-y divide-border">{visits.map((v) => <QueueItem key={v.id} href={`/school/${v.schoolId}/actions`} title={name(v.schoolId)} detail={state.users.find((u) => u.id === v.mentorId)?.fullName ?? ""} aside={<Due on={v.plannedOn} overdue={v.plannedOn < today} />} />)}</ul> : <Muted>No visits are planned in the next 30 days.</Muted>}
         </Section>
       </div>
     </div>

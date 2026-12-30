@@ -7,14 +7,19 @@ import { can, type Capability } from "@/lib/auth/permissions";
 import { PILLARS, getSuggestedPillarLevel } from "@/lib/constants/pillars";
 import type { Outcome } from "@/lib/outcome";
 import { ROLE_META, isInternalRole, type AppRole, type SchoolRole } from "@/lib/constants/roles";
-import { addWorkingDays, formatDisplayDate, formatPlainDate, parsePlainDate } from "@/lib/dates";
+import { addPlainDays, addWorkingDays, formatDisplayDate, formatPlainDate, parsePlainDate } from "@/lib/dates";
 import { findPersonalContact, isSafeEvidenceUrl } from "@/lib/privacy";
-import { quarterEnd, type Quarter } from "@/lib/programme-year";
+import { type Quarter } from "@/lib/programme-year";
 import { DEMO_TODAY, demoNow } from "./clock";
-import { ACTIVITY_CHECKS, ONBOARDING_ITEMS, SCORECARD_QUESTIONS, makePlanTargets } from "./seed/reference";
+import { ACTIVITY_CHECKS, ONBOARDING_ITEMS, SCORECARD_QUESTIONS, makePlanTargets } from "@/lib/workspace/reference";
 import {
   ACTIVITY_TYPES,
-  CURRENT_QUARTER,
+  blockedDateFor,
+  canPrepareQuarter,
+  canWorkOnActivity,
+  currentQuarter,
+  leadsPillar,
+  sectionTotals,
   activeMentorId,
   approvedPlan,
   canAccessSchool,
@@ -24,8 +29,8 @@ import {
   schoolMember,
   sessionUser,
   workingPlan,
-} from "./selectors";
-import type { DemoActivity, DemoAudit, DemoBlockedDate, DemoEvidenceItem, DemoRegistration, DemoSchool, DemoSession, DemoState } from "./types";
+} from "@/lib/workspace/selectors";
+import type { ActivityRecord, AuditRecord, BlockedDateRecord, EvidenceItemRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
 
 /** A business rule refused the command. The message is written for the person using the screen. */
 export class RuleError extends Error {}
@@ -34,11 +39,6 @@ const fail = (message: string): never => {
   throw new RuleError(message);
 };
 
-export const addDays = (date: string, days: number) => {
-  const d = parsePlainDate(date);
-  d.setUTCDate(d.getUTCDate() + days);
-  return formatPlainDate(d);
-};
 
 /** Validated free text: trimmed, bounded and free of personal contact details. */
 function text(value: string, label: string, min = 3, max = 600): string {
@@ -70,8 +70,8 @@ class Context {
   readonly actor: string;
 
   constructor(
-    readonly state: DemoState,
-    readonly session: DemoSession,
+    readonly state: WorkspaceState,
+    readonly session: ActingAs,
   ) {
     this.role = session.role;
     this.userId = session.userId;
@@ -88,7 +88,7 @@ class Context {
   }
 
   /** Check role and school scope together. Unknown and out-of-scope schools look the same. */
-  school(capability: Capability, schoolId: string, options: { anyStatus?: boolean } = {}): DemoSchool {
+  school(capability: Capability, schoolId: string, options: { anyStatus?: boolean } = {}): SchoolRecord {
     this.allow(capability);
     const school = this.state.schools.find((s) => s.id === schoolId);
     if (!school || !canAccessSchool(this.state, this.session, schoolId)) return fail("School not found.");
@@ -98,7 +98,7 @@ class Context {
   }
 
   /** Team and classes can change while the school is being set up or active, never while it is paused. */
-  team(schoolId: string, orDuringSetup?: Capability): DemoSchool {
+  team(schoolId: string, orDuringSetup?: Capability): SchoolRecord {
     const byTeam = can(this.role, "team.manage");
     const school = this.school(byTeam || !orDuringSetup ? "team.manage" : orDuringSetup, schoolId, { anyStatus: true });
     if (school.status === "paused") fail("This school is paused. Reactivate it before making changes.");
@@ -156,51 +156,21 @@ function syncOnboarding(ctx: Context, schoolId: string): void {
   }
 }
 
-function recount(school: DemoSchool): void {
+function recount(school: SchoolRecord): void {
   school.studentCount = school.classSections.reduce((sum, c) => sum + c.girlsCount + c.boysCount, 0);
 }
 
-function draftAudit(state: DemoState, schoolId: string): DemoAudit {
+function draftAudit(state: WorkspaceState, schoolId: string): AuditRecord {
   const audit = state.audits.find((a) => a.schoolId === schoolId) ?? fail("Start the readiness audit first.");
   if (audit.status === "locked") fail("The baseline is locked and can no longer be changed.");
   if (audit.status !== "draft") fail("The audit has been signed. Return it before making changes.");
   return audit;
 }
 
-function leadsPillar(school: DemoSchool, userId: string, pillarNumber: number | null): boolean {
-  return school.pillarLeads.some((l) => l.userId === userId && l.pillarNumber === pillarNumber);
-}
-
-/** Coordinators act on every activity; pillar leads on their pillars; teachers on their own. */
-export function canWorkOnActivity(state: DemoState, session: DemoSession | null, activity: Pick<DemoActivity, "schoolId" | "teacherId" | "pillarNumber">): boolean {
-  if (!session || !can(session.role, "activity.create") || !canAccessSchool(state, session, activity.schoolId)) return false;
-  if (session.role === "coordinator" || activity.teacherId === session.userId) return true;
-  const school = state.schools.find((s) => s.id === activity.schoolId);
-  return session.role === "pillar_lead" && !!school && leadsPillar(school, session.userId, activity.pillarNumber);
-}
-
-export function blockedDateFor(state: DemoState, schoolId: string, on: string): DemoBlockedDate | undefined {
-  return state.blockedDates.find((b) => b.schoolId === schoolId && on >= b.startsOn && on <= b.endsOn);
-}
-
-/** Highest attendance an activity can report, from the aggregate class-section counts. */
-export function sectionTotals(school: DemoSchool, sections: string[]) {
-  const rows = school.classSections.filter((c) => sections.includes(`${c.grade}${c.section}`));
-  return {
-    girls: rows.reduce((sum, c) => sum + c.girlsCount, 0),
-    boys: rows.reduce((sum, c) => sum + c.boysCount, 0),
-  };
-}
-
-/** A quarter can be prepared once it has entered its final week. */
-export function canPrepareQuarter(school: DemoSchool, quarter: Quarter): boolean {
-  return addDays(quarterEnd(quarter, school.sessionStartsOn), -7) <= DEMO_TODAY;
-}
-
 export type ActivityInput = {
   id?: string;
   schoolId: string;
-  type: DemoActivity["type"];
+  type: ActivityRecord["type"];
   title: string;
   objective: string;
   expectedOutcome: string;
@@ -208,7 +178,7 @@ export type ActivityInput = {
   startTime: string;
   venue: string;
   teacherId: string;
-  supportLevel: DemoActivity["supportLevel"];
+  supportLevel: ActivityRecord["supportLevel"];
   capsule?: 1 | 2;
   sectionsCovered: string[];
   linkedPillars: number[];
@@ -238,7 +208,7 @@ export type EvidenceInput = {
   requirementId: string;
   activityId?: string;
   evidenceOn: string;
-  storage: DemoEvidenceItem["storage"];
+  storage: EvidenceItemRecord["storage"];
   url?: string;
   hasStudentMedia: boolean;
   consentConfirmed: boolean;
@@ -273,7 +243,7 @@ function registration(ctx: Context, id: string, open = false) {
 }
 
 /** The public form. Nobody is signed in, so it is not one of the commands below. */
-export function submitRegistration(state: DemoState, input: RegistrationSubmission): { state: DemoState; outcome: Outcome } {
+export function submitRegistration(state: WorkspaceState, input: RegistrationSubmission): { state: WorkspaceState; outcome: Outcome } {
   const refuse = (message: string) => ({ state, outcome: { ok: false, message } });
   if (input.trap) return refuse(TRAP_MESSAGE);
   const parsed = registrationSchema(DEMO_TODAY).full.safeParse(input);
@@ -282,7 +252,7 @@ export function submitRegistration(state: DemoState, input: RegistrationSubmissi
   if (state.registrations.some((r) => r.id === input.id)) return sent;
   if (state.registrations.filter((r) => r.coordinatorEmail === parsed.data.coordinatorEmail && r.sentAt.slice(0, 10) === DEMO_TODAY).length >= 3)
     return refuse("This email address has already sent three registrations today. FTSI will contact you about them.");
-  const row: DemoRegistration = {
+  const row: RegistrationRecord = {
     ...parsed.data, id: input.id, reference: referenceOf(input.id), status: "new", sentAt: demoNow(),
     notes: [], declineReason: null, decidedBy: null, decidedAt: null, schoolId: null,
   };
@@ -341,7 +311,7 @@ export const commands = {
     if (matches.length && !input.isDifferentSchool) fail("A school with this name and city already exists. Confirm that this is a different school.");
     const { id } = addSchool(ctx, { name: row.schoolName, board: row.board, city: row.city, state: row.state, udiseCode: row.udiseCode, teacherCount: row.teacherCount });
     for (const [role, fullName, email] of [["coordinator", row.coordinatorName, row.coordinatorEmail], ["principal", row.principalName, row.principalEmail]] as const)
-      ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role, schoolId: id, expiresAt: addDays(DEMO_TODAY, 7), status: "pending", createdAt: DEMO_TODAY });
+      ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role, schoolId: id, expiresAt: addPlainDays(DEMO_TODAY, 7), status: "pending", createdAt: DEMO_TODAY });
     Object.assign(row, { status: "approved", schoolId: id, decidedBy: ctx.actor, decidedAt: DEMO_TODAY });
     ctx.log(id, "registration.approved", "registration_requests", `Registration ${row.reference} approved.`);
     return "Registration approved. The school is now in onboarding.";
@@ -490,7 +460,7 @@ export const commands = {
       return "Proposal declined.";
     }
     for (const old of ctx.state.mentorAssignments.filter((a) => a.schoolId === row.schoolId && a.status === "active")) {
-      old.endsOn = addDays(row.startsOn, -1);
+      old.endsOn = addPlainDays(row.startsOn, -1);
       if (row.startsOn <= DEMO_TODAY) old.status = "ended";
     }
     row.status = "active";
@@ -515,7 +485,7 @@ export const commands = {
     const fullName = text(input.fullName, "Full name", 3, 80);
     if (["principal", "coordinator"].includes(input.role) && schoolId && schoolMember(ctx.state, schoolId, input.role))
       fail(`This school already has an active ${ROLE_META[input.role].label}.`);
-    ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role: input.role, schoolId, expiresAt: addDays(DEMO_TODAY, 7), status: "pending", createdAt: DEMO_TODAY });
+    ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role: input.role, schoolId, expiresAt: addPlainDays(DEMO_TODAY, 7), status: "pending", createdAt: DEMO_TODAY });
     ctx.log(schoolId, "invitation.created", "invitations", `${ROLE_META[input.role].label} invitation created for ${fullName}.`);
     return "Invitation recorded. Demo Mode does not send email.";
   },
@@ -623,7 +593,7 @@ export const commands = {
     return `Pillar ${input.pillarNumber} set to level ${input.level}.`;
   },
 
-  saveAuditSummary(ctx: Context, input: { schoolId: string; gaps: string[]; surveys: DemoAudit["surveys"] }) {
+  saveAuditSummary(ctx: Context, input: { schoolId: string; gaps: string[]; surveys: AuditRecord["surveys"] }) {
     const school = ctx.school("audit.edit", input.schoolId);
     const audit = draftAudit(ctx.state, school.id);
     audit.gaps = input.gaps.filter((g) => g.trim()).slice(0, 3).map((g) => text(g, "Priority gap", 5, 200));
@@ -748,7 +718,7 @@ export const commands = {
     return `Year plan version ${plan.version} approved.`;
   },
 
-  addBlockedDate(ctx: Context, input: { schoolId: string; startsOn: string; endsOn: string; kind: DemoBlockedDate["kind"]; label: string }) {
+  addBlockedDate(ctx: Context, input: { schoolId: string; startsOn: string; endsOn: string; kind: BlockedDateRecord["kind"]; label: string }) {
     const school = ctx.school("calendar.block", input.schoolId);
     if (date(input.endsOn, "End date") < date(input.startsOn, "Start date")) fail("The end date must be on or after the start date.");
     if (input.startsOn < school.sessionStartsOn || input.endsOn > school.sessionEndsOn) fail(`Dates must fall inside the ${school.sessionLabel} session.`);
@@ -819,7 +789,7 @@ export const commands = {
       checks,
       status: input.submit ? ("submitted" as const) : ("draft" as const),
     };
-    const activity: DemoActivity = existing ?? { id: ctx.id("act"), schoolId: school.id, updates: [], ...fields };
+    const activity: ActivityRecord = existing ?? { id: ctx.id("act"), schoolId: school.id, updates: [], ...fields };
     if (existing) Object.assign(existing, fields);
     else ctx.state.activities.push(activity);
     if (input.submit) {
@@ -949,7 +919,7 @@ export const commands = {
     if (input.hasStudentMedia && !input.consentConfirmed) fail("Confirm that written parental consent is held for every student shown.");
     const activity = input.activityId ? find(ctx.state.activities, input.activityId, "Activity") : undefined;
     if (activity && activity.schoolId !== school.id) fail("Activity not found.");
-    const item: DemoEvidenceItem = {
+    const item: EvidenceItemRecord = {
       id: existing?.id ?? ctx.id("ev"), schoolId: school.id, requirementId: requirement.id, title: requirement.label,
       ...(activity ? { activityId: activity.id } : {}),
       evidenceOn, storage: input.storage, ...(input.storage === "link" ? { url } : {}),
@@ -979,7 +949,7 @@ export const commands = {
     const school = ctx.school("lab.log", input.schoolId);
     const week = date(input.weekStartsOn, "Week");
     if (parsePlainDate(week).getUTCDay() !== 1) fail("Choose a Monday as the start of the week.");
-    if (week > DEMO_TODAY || week < addDays(school.sessionStartsOn, -6)) fail("Choose a week in this session that has already started.");
+    if (week > DEMO_TODAY || week < addPlainDays(school.sessionStartsOn, -6)) fail("Choose a week in this session that has already started.");
     const timetabled = count(input.timetabled, "Timetabled periods", 60);
     const used = count(input.used, "Used periods", 60);
     if (!timetabled) fail("Timetabled periods must be at least 1.");
@@ -1081,9 +1051,9 @@ export const commands = {
   createRecovery(ctx: Context, input: { schoolId: string; pillarNumber: number; cause: string; ownerId: string; dueOn: string; expectedResult: string }) {
     const school = ctx.school("recovery.manage", input.schoolId);
     if (ctx.state.recoveryPlans.some((r) => r.schoolId === school.id && r.pillarNumber === input.pillarNumber && r.status === "open")) fail("This pillar already has an open recovery plan.");
-    if (date(input.dueOn, "Due date") <= DEMO_TODAY || input.dueOn > addDays(DEMO_TODAY, 30)) fail("A recovery plan must finish within 30 days.");
+    if (date(input.dueOn, "Due date") <= DEMO_TODAY || input.dueOn > addPlainDays(DEMO_TODAY, 30)) fail("A recovery plan must finish within 30 days.");
     ctx.state.recoveryPlans.unshift({
-      id: ctx.id("rp"), schoolId: school.id, pillarNumber: input.pillarNumber, quarter: CURRENT_QUARTER,
+      id: ctx.id("rp"), schoolId: school.id, pillarNumber: input.pillarNumber, quarter: currentQuarter(ctx.state),
       cause: text(input.cause, "Cause", 10, 400), ownerId: ctx.owner(school.id, input.ownerId), startsOn: DEMO_TODAY, dueOn: input.dueOn,
       expectedResult: text(input.expectedResult, "Expected result", 10, 400), status: "open",
     });
@@ -1106,21 +1076,21 @@ export const commands = {
 
   confirmIndicators(ctx: Context, input: { schoolId: string; certifiedTeachers: number; testedPrototypes: number }) {
     const school = ctx.school("scorecard.prepare", input.schoolId);
-    const earlier = ctx.state.indicators.filter((i) => i.schoolId === school.id && i.quarter < CURRENT_QUARTER);
+    const earlier = ctx.state.indicators.filter((i) => i.schoolId === school.id && i.quarter < currentQuarter(ctx.state));
     const certifiedTeachers = count(input.certifiedTeachers, "Certified teachers", school.teacherCount);
     const testedPrototypes = count(input.testedPrototypes, "Tested prototypes", 500);
     if (earlier.some((i) => i.certifiedTeachers > certifiedTeachers || i.testedPrototypes > testedPrototypes)) fail("Year-to-date counts cannot be lower than an earlier quarter.");
     ctx.state.indicators = [
-      ...ctx.state.indicators.filter((i) => !(i.schoolId === school.id && i.quarter === CURRENT_QUARTER)),
-      { schoolId: school.id, quarter: CURRENT_QUARTER, certifiedTeachers, testedPrototypes, confirmedByName: ctx.actor },
+      ...ctx.state.indicators.filter((i) => !(i.schoolId === school.id && i.quarter === currentQuarter(ctx.state))),
+      { schoolId: school.id, quarter: currentQuarter(ctx.state), certifiedTeachers, testedPrototypes, confirmedByName: ctx.actor },
     ];
-    ctx.log(school.id, "indicators.confirmed", "indicators", `${CURRENT_QUARTER.toUpperCase()} counts confirmed.`);
+    ctx.log(school.id, "indicators.confirmed", "indicators", `${currentQuarter(ctx.state).toUpperCase()} counts confirmed.`);
     return "Quarter counts confirmed.";
   },
 
   prepareScorecard(ctx: Context, input: { schoolId: string; period: Quarter }) {
     const school = ctx.school("scorecard.prepare", input.schoolId);
-    if (!canPrepareQuarter(school, input.period)) fail("This quarter can be prepared from its final week.");
+    if (!canPrepareQuarter(school, input.period, DEMO_TODAY)) fail("This quarter can be prepared from its final week.");
     if (!approvedPlan(ctx.state, school.id)) fail("A scorecard needs an approved year plan.");
     if (!ctx.state.indicators.some((i) => i.schoolId === school.id && i.quarter === input.period)) fail("Confirm the quarter counts first.");
     let row = latestScorecard(ctx.state, school.id, input.period);
@@ -1227,7 +1197,7 @@ export type CommandInput<K extends CommandName> = Parameters<(typeof commands)[K
 export type { Outcome } from "@/lib/outcome";
 
 /** Run one command against a private copy. A refused command leaves the original state untouched. */
-export function execute<K extends CommandName>(state: DemoState, name: K, input: CommandInput<K>): { state: DemoState; outcome: Outcome } {
+export function execute<K extends CommandName>(state: WorkspaceState, name: K, input: CommandInput<K>): { state: WorkspaceState; outcome: Outcome } {
   if (!state.session || !sessionUser(state, state.session)) return { state, outcome: { ok: false, message: "Choose a demo account first." } };
   const draft = structuredClone(state);
   try {

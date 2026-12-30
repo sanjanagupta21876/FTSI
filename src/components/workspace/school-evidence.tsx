@@ -7,15 +7,15 @@ import { PillarMark } from "@/components/shared/pillar-mark";
 import { StatusLabel } from "@/components/shared/status-label";
 import { can } from "@/lib/auth/permissions";
 import { PILLARS } from "@/lib/constants/pillars";
-import { evidenceStatus, evidenceSummary, type EvidenceState } from "@/lib/demo/selectors";
+import { evidenceStatus, evidenceSummary, type EvidenceState } from "@/lib/workspace/selectors";
 import { EvidenceDecision, EvidenceSource } from "./reviews";
 import { EvidenceButton } from "./school-forms";
-import { useDemoSession } from "./shell";
+import { useWorkspace } from "@/components/workspace/context";
 
 const ORDER: EvidenceState[] = ["returned", "missing", "added", "accepted"];
 
 export function SchoolEvidence({ schoolId }: { schoolId: string }) {
-  const { state, session, user } = useDemoSession();
+  const { state, session, user } = useWorkspace();
   const school = state.schools.find((s) => s.id === schoolId)!;
   const canAdd = (pillar: number | null) => school.status === "active" && can(session.role, "evidence.add") && (session.role !== "pillar_lead" || school.pillarLeads.some((l) => l.userId === user.id && l.pillarNumber === pillar));
   const summary = evidenceSummary(state, schoolId);

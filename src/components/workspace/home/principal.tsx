@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Muted, Section, score } from "@/components/shared/kit";
 import { PageHeader } from "@/components/shared/page-header";
 import { TaskList } from "@/components/shared/task-list";
-import { schoolProblems } from "@/lib/demo/selectors";
+import { schoolProblems } from "@/lib/workspace/selectors";
 import { QUARTER_LABELS } from "@/lib/programme-year";
 import { formatDisplayDate } from "@/lib/dates";
 import { LevelProfile, ToDo, useSchoolHome } from "./parts";

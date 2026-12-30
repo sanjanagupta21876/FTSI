@@ -14,30 +14,31 @@ import {
 import { currentStage, stageName } from "@/features/schools/stages";
 import { IMPLEMENTATION_STAGES, PILLARS, type StageKey } from "@/lib/constants/pillars";
 import { ROLE_META, isInternalRole } from "@/lib/constants/roles";
-import { addWorkingDays, workingDaysLate } from "@/lib/dates";
+import { can } from "@/lib/auth/permissions";
+import { addPlainDays, addWorkingDays, workingDaysLate } from "@/lib/dates";
 import { quarterEnd, quarterOf, yearShare, type Quarter } from "@/lib/programme-year";
-import { DEMO_TODAY } from "./clock";
 import type {
-  DemoActivity,
-  DemoActivityReport,
-  DemoAnnualPlan,
-  DemoSchool,
-  DemoScorecardSnapshot,
-  DemoSession,
-  DemoState,
-  DemoUser,
+  ActivityRecord,
+  ActivityReportRecord,
+  AnnualPlanRecord,
+  BlockedDateRecord,
+  SchoolRecord,
+  ScorecardSnapshotRecord,
+  ActingAs,
+  WorkspaceState,
+  UserRecord,
 } from "./types";
 
-export const CURRENT_QUARTER: Quarter = quarterOf(DEMO_TODAY);
+export const currentQuarter = (state: WorkspaceState): Quarter => quarterOf(state.today);
 
 /* ----------------------------------------------------------------- access */
 
-export function sessionUser(state: DemoState, session: DemoSession | null): DemoUser | undefined {
+export function sessionUser(state: WorkspaceState, session: ActingAs | null): UserRecord | undefined {
   return session ? state.users.find((u) => u.id === session.userId) : undefined;
 }
 
 /** A persona is valid only while its role or membership is still active. */
-export function isSessionValid(state: DemoState, session: DemoSession | null): boolean {
+export function isSessionValid(state: WorkspaceState, session: ActingAs | null): boolean {
   const user = sessionUser(state, session);
   if (!session || !user?.isActive) return false;
   if (isInternalRole(session.role)) return user.internalRoles.includes(session.role);
@@ -46,20 +47,20 @@ export function isSessionValid(state: DemoState, session: DemoSession | null): b
   );
 }
 
-export function activeMentorId(state: DemoState, schoolId: string): string | undefined {
+export function activeMentorId(state: WorkspaceState, schoolId: string): string | undefined {
   return state.mentorAssignments.find(
     (a) =>
       a.schoolId === schoolId &&
       a.status === "active" &&
-      a.startsOn <= DEMO_TODAY &&
-      (!a.endsOn || a.endsOn >= DEMO_TODAY),
+      a.startsOn <= state.today &&
+      (!a.endsOn || a.endsOn >= state.today),
   )?.mentorId;
 }
 
 /** Same scope rule as app.my_school_ids(): own school, assigned schools, or Merapath oversight. */
 export function canAccessSchool(
-  state: DemoState,
-  session: DemoSession | null,
+  state: WorkspaceState,
+  session: ActingAs | null,
   schoolId: string,
 ): boolean {
   if (!session || !isSessionValid(state, session)) return false;
@@ -68,17 +69,17 @@ export function canAccessSchool(
   return session.schoolId === schoolId;
 }
 
-export function visibleSchools(state: DemoState, session: DemoSession | null): DemoSchool[] {
+export function visibleSchools(state: WorkspaceState, session: ActingAs | null): SchoolRecord[] {
   return state.schools.filter((s) => canAccessSchool(state, session, s.id));
 }
 
-export type Persona = DemoSession & { id: string; name: string; label: string; group: string };
+export type Persona = ActingAs & { id: string; name: string; label: string; group: string };
 
-export function personaId(session: DemoSession): string {
+export function personaId(session: ActingAs): string {
   return `${session.userId}|${session.role}|${session.schoolId ?? ""}`;
 }
 
-export function listPersonas(state: DemoState): Persona[] {
+export function listPersonas(state: WorkspaceState): Persona[] {
   const personas: Persona[] = [];
   for (const user of state.users) {
     for (const role of user.internalRoles) {
@@ -100,17 +101,17 @@ export function listPersonas(state: DemoState): Persona[] {
   return personas;
 }
 
-export function homePath(session: DemoSession): string {
+export function homePath(session: ActingAs): string {
   return ROLE_META[session.role].defaultPath(session.schoolId ?? undefined);
 }
 
-export function schoolMember(state: DemoState, schoolId: string, role: string): DemoUser | undefined {
+export function schoolMember(state: WorkspaceState, schoolId: string, role: string): UserRecord | undefined {
   return state.users.find((u) =>
     u.memberships.some((m) => m.schoolId === schoolId && m.role === role && m.status === "active"),
   );
 }
 
-export function schoolStaff(state: DemoState, schoolId: string): DemoUser[] {
+export function schoolStaff(state: WorkspaceState, schoolId: string): UserRecord[] {
   return state.users.filter((u) =>
     u.memberships.some((m) => m.schoolId === schoolId && m.status === "active"),
   );
@@ -118,24 +119,24 @@ export function schoolStaff(state: DemoState, schoolId: string): DemoUser[] {
 
 /* ---------------------------------------------------------------- records */
 
-export function schoolAudit(state: DemoState, schoolId: string) {
+export function schoolAudit(state: WorkspaceState, schoolId: string) {
   return state.audits.find((a) => a.schoolId === schoolId);
 }
 
-export function approvedPlan(state: DemoState, schoolId: string): DemoAnnualPlan | undefined {
+export function approvedPlan(state: WorkspaceState, schoolId: string): AnnualPlanRecord | undefined {
   return state.annualPlans.find((p) => p.schoolId === schoolId && p.status === "approved");
 }
 
 /** Draft or submitted version, when one exists alongside (or before) the approved plan. */
-export function workingPlan(state: DemoState, schoolId: string): DemoAnnualPlan | undefined {
+export function workingPlan(state: WorkspaceState, schoolId: string): AnnualPlanRecord | undefined {
   return state.annualPlans.find(
     (p) => p.schoolId === schoolId && (p.status === "draft" || p.status === "submitted"),
   );
 }
 
-export type AcceptedActivity = DemoActivity & { report: DemoActivityReport };
+export type AcceptedActivity = ActivityRecord & { report: ActivityReportRecord };
 
-export function acceptedActivities(state: DemoState, schoolId: string, until = DEMO_TODAY) {
+export function acceptedActivities(state: WorkspaceState, schoolId: string, until = state.today) {
   return state.activities.filter(
     (a): a is AcceptedActivity =>
       a.schoolId === schoolId &&
@@ -147,22 +148,22 @@ export function acceptedActivities(state: DemoState, schoolId: string, until = D
 
 const COMMITTED = new Set(["approved", "report_due", "report_submitted", "accepted"]);
 
-export function schoolHolidays(state: DemoState, schoolId: string) {
+export function schoolHolidays(state: WorkspaceState, schoolId: string) {
   return state.blockedDates.filter((b) => b.schoolId === schoolId && b.kind === "holiday");
 }
 
 /** Working days the report is late, or 0 when it is on time or not yet required. */
-export function reportDaysLate(state: DemoState, activity: DemoActivity, dueOn: string): number {
+export function reportDaysLate(state: WorkspaceState, activity: ActivityRecord, dueOn: string): number {
   if (activity.status !== "report_due") return 0;
-  return workingDaysLate(dueOn, DEMO_TODAY, schoolHolidays(state, activity.schoolId));
+  return workingDaysLate(dueOn, state.today, schoolHolidays(state, activity.schoolId));
 }
 
 /* -------------------------------------------------------------- scorecard */
 
 /** Seven performance areas, year to date at the end of `quarter`. */
-export function computeMetrics(state: DemoState, schoolId: string, quarter: Quarter): CalculatedMetric[] {
+export function computeMetrics(state: WorkspaceState, schoolId: string, quarter: Quarter): CalculatedMetric[] {
   const school = state.schools.find((s) => s.id === schoolId);
-  const until = quarterEnd(quarter, school?.sessionStartsOn ?? DEMO_TODAY);
+  const until = quarterEnd(quarter, school?.sessionStartsOn ?? state.today);
   const accepted = acceptedActivities(state, schoolId, until);
   const counts = state.indicators
     .filter((i) => i.schoolId === schoolId && i.quarter <= quarter)
@@ -219,7 +220,7 @@ export const AREA_DESCRIPTIONS: Record<ScorecardAreaKey, string> = {
  * Plan targets that can be compared with a performance area in the same unit. Annual totals are
  * scaled to the quarter; lab utilisation is a rate, so it keeps its full target.
  */
-export function areaTargets(plan: DemoAnnualPlan | undefined, quarter: Quarter) {
+export function areaTargets(plan: AnnualPlanRecord | undefined, quarter: Quarter) {
   const value = (key: string) => plan?.targets.find((t) => t.key === key)?.agreedValue ?? 0;
   const share = yearShare(quarter);
   const targets: Array<{ pillars: number[]; area: ScorecardAreaKey; target: number }> = [
@@ -232,10 +233,10 @@ export function areaTargets(plan: DemoAnnualPlan | undefined, quarter: Quarter) 
   return targets;
 }
 
-export function computePillars(state: DemoState, schoolId: string, quarter: Quarter): PillarProgress[] {
+export function computePillars(state: WorkspaceState, schoolId: string, quarter: Quarter): PillarProgress[] {
   const school = state.schools.find((s) => s.id === schoolId);
-  const end = quarterEnd(quarter, school?.sessionStartsOn ?? DEMO_TODAY);
-  const until = end < DEMO_TODAY ? end : DEMO_TODAY;
+  const end = quarterEnd(quarter, school?.sessionStartsOn ?? state.today);
+  const until = end < state.today ? end : state.today;
   const metrics = computeMetrics(state, schoolId, quarter);
   const plan = approvedPlan(state, schoolId);
   const targets = areaTargets(plan, quarter);
@@ -277,7 +278,7 @@ export function computePillars(state: DemoState, schoolId: string, quarter: Quar
   });
 }
 
-export function liveSnapshot(state: DemoState, schoolId: string, quarter: Quarter): DemoScorecardSnapshot {
+export function liveSnapshot(state: WorkspaceState, schoolId: string, quarter: Quarter): ScorecardSnapshotRecord {
   const pillars = computePillars(state, schoolId, quarter);
   return {
     capturedAt: "",
@@ -288,15 +289,15 @@ export function liveSnapshot(state: DemoState, schoolId: string, quarter: Quarte
 }
 
 /** Latest version for a period. Older versions stay in state as history. */
-export function latestScorecard(state: DemoState, schoolId: string, period: Quarter) {
+export function latestScorecard(state: WorkspaceState, schoolId: string, period: Quarter) {
   return state.scorecards
     .filter((s) => s.schoolId === schoolId && s.period === period)
     .sort((a, b) => b.version - a.version)[0];
 }
 
 /** Current programme-to-date position of a school, always calculated live. */
-export function currentProgress(state: DemoState, schoolId: string): DemoScorecardSnapshot {
-  return liveSnapshot(state, schoolId, CURRENT_QUARTER);
+export function currentProgress(state: WorkspaceState, schoolId: string): ScorecardSnapshotRecord {
+  return liveSnapshot(state, schoolId, currentQuarter(state));
 }
 
 /* ------------------------------------------------- strengths and actions */
@@ -311,7 +312,7 @@ export type Recommendation = {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function recommendations(
-  state: DemoState,
+  state: WorkspaceState,
   schoolId: string,
   pillars: PillarProgress[],
 ): Recommendation[] {
@@ -366,11 +367,11 @@ export function recommendations(
 }
 
 /** Blueprint Section 7.6 behind-plan flags for the current quarter. */
-export function behindPillars(state: DemoState, schoolId: string) {
+export function behindPillars(state: WorkspaceState, schoolId: string) {
   const plan = approvedPlan(state, schoolId);
   if (!plan) return [];
-  const metrics = computeMetrics(state, schoolId, CURRENT_QUARTER);
-  const targets = areaTargets(plan, CURRENT_QUARTER);
+  const metrics = computeMetrics(state, schoolId, currentQuarter(state));
+  const targets = areaTargets(plan, currentQuarter(state));
   return PILLARS.flatMap(({ number }) => {
     const late = state.activities.filter(
       (a) =>
@@ -392,14 +393,14 @@ export function behindPillars(state: DemoState, schoolId: string) {
 /* ------------------------------------------------------------ activities */
 
 /** Report deadline: three working days after delivery. A returned report keeps its first deadline. */
-export function activityReportDue(state: DemoState, activity: DemoActivity): string {
+export function activityReportDue(state: WorkspaceState, activity: ActivityRecord): string {
   return (
     activity.report?.dueOn ??
     addWorkingDays(activity.plannedOn, 3, schoolHolidays(state, activity.schoolId))
   );
 }
 
-export const ACTIVITY_TYPES: Record<DemoActivity["type"], { label: string; pillars: number[] }> = {
+export const ACTIVITY_TYPES: Record<ActivityRecord["type"], { label: string; pillars: number[] }> = {
   ai_lesson: { label: "AI lesson", pillars: [1] },
   cyber_capsule: { label: "Cyber-safety capsule", pillars: [2] },
   lab_session: { label: "Innovation lab session", pillars: [3] },
@@ -411,7 +412,7 @@ export const ACTIVITY_TYPES: Record<DemoActivity["type"], { label: string; pilla
 };
 
 /** Where an activity sits in Design → Plan → Implement → Record → Improve (0–4). */
-export function cyclePosition(activity: DemoActivity): number {
+export function cyclePosition(activity: ActivityRecord): number {
   switch (activity.status) {
     case "draft":
       return 0;
@@ -433,10 +434,10 @@ export function cyclePosition(activity: DemoActivity): number {
 
 export type StageProgress = { key: StageKey; status: "done" | "current" | "upcoming"; detail: string };
 
-export function schoolStages(state: DemoState, schoolId: string): StageProgress[] {
+export function schoolStages(state: WorkspaceState, schoolId: string): StageProgress[] {
   const school = state.schools.find((s) => s.id === schoolId);
   const accepted = acceptedActivities(state, schoolId);
-  const number = (types: DemoActivity["type"][]) => accepted.filter((a) => types.includes(a.type)).length;
+  const number = (types: ActivityRecord["type"][]) => accepted.filter((a) => types.includes(a.type)).length;
   const audit = schoolAudit(state, schoolId);
   const plan = approvedPlan(state, schoolId);
   const draftPlan = workingPlan(state, schoolId);
@@ -468,7 +469,7 @@ export function schoolStages(state: DemoState, schoolId: string): StageProgress[
   }));
 }
 
-export function currentStageName(state: DemoState, schoolId: string): string {
+export function currentStageName(state: WorkspaceState, schoolId: string): string {
   const stages = schoolStages(state, schoolId);
   return stageName((key) => stages.some((s) => s.key === key && s.status === "done"));
 }
@@ -478,14 +479,14 @@ export function currentStageName(state: DemoState, schoolId: string): string {
 export type EvidenceState = "accepted" | "added" | "returned" | "missing";
 
 /** Best status per checklist item: accepted beats in review, which beats returned. */
-export function evidenceStatus(state: DemoState, schoolId: string, requirementId: string): EvidenceState {
+export function evidenceStatus(state: WorkspaceState, schoolId: string, requirementId: string): EvidenceState {
   const statuses = state.evidenceItems
     .filter((e) => e.schoolId === schoolId && e.requirementId === requirementId)
     .map((e) => e.status);
   return (["accepted", "added", "returned"] as const).find((s) => statuses.includes(s)) ?? "missing";
 }
 
-export function evidenceSummary(state: DemoState, schoolId: string) {
+export function evidenceSummary(state: WorkspaceState, schoolId: string) {
   const summary: Record<EvidenceState, number> & { total: number } = { accepted: 0, added: 0, returned: 0, missing: 0, total: 0 };
   for (const r of state.evidenceRequirements) {
     summary[evidenceStatus(state, schoolId, r.id)] += 1;
@@ -496,7 +497,7 @@ export function evidenceSummary(state: DemoState, schoolId: string) {
 
 /* ------------------------------------------------------- work and support */
 
-export function schoolWorkload(state: DemoState, schoolId: string) {
+export function schoolWorkload(state: WorkspaceState, schoolId: string) {
   const activities = state.activities.filter((a) => a.schoolId === schoolId);
   const due = activities.filter((a) => a.status === "report_due");
   const overdue = due.filter((a) => reportDaysLate(state, a, activityReportDue(state, a)) > 0);
@@ -509,13 +510,13 @@ export function schoolWorkload(state: DemoState, schoolId: string) {
     activitiesToApprove: activities.filter((a) => a.status === "submitted").length,
     plansToApprove: state.annualPlans.filter((p) => p.schoolId === schoolId && p.status === "submitted").length,
     openActions: state.actions.filter((a) => a.schoolId === schoolId && a.status === "open").length,
-    overdueActions: state.actions.filter((a) => a.schoolId === schoolId && a.status === "open" && a.dueOn < DEMO_TODAY).length,
+    overdueActions: state.actions.filter((a) => a.schoolId === schoolId && a.status === "open" && a.dueOn < state.today).length,
     openRecovery: state.recoveryPlans.filter((r) => r.schoolId === schoolId && r.status === "open").length,
   };
 }
 
 /** Higher means the mentor should call sooner. */
-export function supportNeed(state: DemoState, schoolId: string): number {
+export function supportNeed(state: WorkspaceState, schoolId: string): number {
   const w = schoolWorkload(state, schoolId);
   return w.reportsOverdue * 3 + w.overdueActions * 2 + w.openRecovery * 2 + w.reportsToReview + w.evidenceToReview + behindPillars(state, schoolId).length * 2;
 }
@@ -523,7 +524,7 @@ export function supportNeed(state: DemoState, schoolId: string): number {
 export type Task = { id: string; title: string; detail: string; href: string; dueOn?: string; overdue?: boolean; action?: string };
 
 /** Items the current persona has to act on in one school. */
-export function schoolTasks(state: DemoState, session: DemoSession, schoolId: string): Task[] {
+export function schoolTasks(state: WorkspaceState, session: ActingAs, schoolId: string): Task[] {
   const base = `/school/${schoolId}`;
   const tasks: Task[] = [];
   const { role, userId } = session;
@@ -543,7 +544,7 @@ export function schoolTasks(state: DemoState, session: DemoSession, schoolId: st
   }
   if (role === "coordinator") {
     if (audit?.status === "draft")
-      tasks.push({ id: audit.id, title: "Complete the readiness audit", action: "Continue", detail: `${audit.answers.length} of 18 answered`, href: `${base}/audit`, dueOn: audit.dueOn, overdue: audit.dueOn < DEMO_TODAY });
+      tasks.push({ id: audit.id, title: "Complete the readiness audit", action: "Continue", detail: `${audit.answers.length} of 18 answered`, href: `${base}/audit`, dueOn: audit.dueOn, overdue: audit.dueOn < state.today });
     const draft = state.annualPlans.find((p) => p.schoolId === schoolId && p.status === "draft");
     if (draft) tasks.push({ id: draft.id, title: `Finish year plan version ${draft.version}`, action: "Continue", detail: draft.returnReason ? "Returned by the Principal" : "Draft", href: `${base}/plan` });
   }
@@ -551,7 +552,7 @@ export function schoolTasks(state: DemoState, session: DemoSession, schoolId: st
     for (const a of state.activities.filter((x) => x.schoolId === schoolId && (role === "coordinator" || x.teacherId === userId))) {
       if (a.status === "report_due") {
         const dueOn = activityReportDue(state, a);
-        tasks.push({ id: a.id, title: `Submit report: ${a.title}`, action: "Report", detail: a.report?.status === "returned" ? "Returned by the mentor" : "Report due", href: `${base}/activities/${a.id}`, dueOn, overdue: dueOn < DEMO_TODAY });
+        tasks.push({ id: a.id, title: `Submit report: ${a.title}`, action: "Report", detail: a.report?.status === "returned" ? "Returned by the mentor" : "Report due", href: `${base}/activities/${a.id}`, dueOn, overdue: dueOn < state.today });
       } else if (a.status === "draft") {
         tasks.push({ id: a.id, title: `Finish draft: ${a.title}`, action: "Continue", detail: a.returnReason ? "Returned by the Principal" : "Draft", href: `${base}/activities/${a.id}/edit`, dueOn: a.plannedOn });
       }
@@ -561,7 +562,7 @@ export function schoolTasks(state: DemoState, session: DemoSession, schoolId: st
         tasks.push({ id: e.id, title: `Correct evidence: ${e.title}`, action: "Correct", detail: "Returned by the mentor", href: `${base}/evidence#${e.requirementId}` });
   }
   for (const a of state.actions.filter((x) => x.schoolId === schoolId && x.status === "open" && x.ownerId === userId))
-    tasks.push({ id: a.id, title: a.title, detail: "Improvement action", href: `${base}/actions`, dueOn: a.dueOn, overdue: a.dueOn < DEMO_TODAY });
+    tasks.push({ id: a.id, title: a.title, detail: "Improvement action", href: `${base}/actions`, dueOn: a.dueOn, overdue: a.dueOn < state.today });
 
   return tasks.sort(
     (a, b) => Number(!!b.overdue) - Number(!!a.overdue) || (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"),
@@ -569,13 +570,13 @@ export function schoolTasks(state: DemoState, session: DemoSession, schoolId: st
 }
 
 /** Everything on the principal's Approvals page. */
-export function pendingApprovals(state: DemoState, schoolId: string): number {
+export function pendingApprovals(state: WorkspaceState, schoolId: string): number {
   const w = schoolWorkload(state, schoolId);
   return w.activitiesToApprove + w.plansToApprove + state.scorecards.filter((s) => s.schoolId === schoolId && s.status === "ready" && !s.principalSignedAt).length;
 }
 
 /** Reports and evidence waiting for this mentor, across their schools. */
-export function pendingReviews(state: DemoState, session: DemoSession): number {
+export function pendingReviews(state: WorkspaceState, session: ActingAs): number {
   return visibleSchools(state, session).reduce((n, s) => {
     const w = schoolWorkload(state, s.id);
     return n + w.reportsToReview + w.evidenceToReview;
@@ -592,9 +593,9 @@ export function weekTasks(tasks: Task[]): { shown: Task[]; total: number } {
 }
 
 /** Today's and the next activities this person runs, soonest first. */
-export function myUpcoming(state: DemoState, session: DemoSession, schoolId: string, limit = 3): DemoActivity[] {
+export function myUpcoming(state: WorkspaceState, session: ActingAs, schoolId: string, limit = 3): ActivityRecord[] {
   return state.activities
-    .filter((a) => a.schoolId === schoolId && a.teacherId === session.userId && ["submitted", "approved"].includes(a.status) && a.plannedOn >= DEMO_TODAY)
+    .filter((a) => a.schoolId === schoolId && a.teacherId === session.userId && ["submitted", "approved"].includes(a.status) && a.plannedOn >= state.today)
     .sort((a, b) => a.plannedOn.localeCompare(b.plannedOn) || a.startTime.localeCompare(b.startTime))
     .slice(0, limit);
 }
@@ -602,7 +603,7 @@ export function myUpcoming(state: DemoState, session: DemoSession, schoolId: str
 export type Waiting = { id: string; title: string; who: string; href: string };
 
 /** Work the school has handed over: who has to act, by name. */
-export function waitingForOthers(state: DemoState, schoolId: string): Waiting[] {
+export function waitingForOthers(state: WorkspaceState, schoolId: string): Waiting[] {
   const base = `/school/${schoolId}`;
   const principal = schoolMember(state, schoolId, "principal")?.fullName ?? "Principal";
   const mentor = state.users.find((u) => u.id === activeMentorId(state, schoolId))?.fullName ?? "Mentor";
@@ -628,7 +629,7 @@ export function waitingForOthers(state: DemoState, schoolId: string): Waiting[] 
 export type Problem = { id: string; title: string; detail: string; href: string };
 
 /** What needs attention in a school, most urgent first. */
-export function schoolProblems(state: DemoState, schoolId: string, limit = 3): Problem[] {
+export function schoolProblems(state: WorkspaceState, schoolId: string, limit = 3): Problem[] {
   const base = `/school/${schoolId}`;
   const w = schoolWorkload(state, schoolId);
   const rows: Problem[] = [];
@@ -641,7 +642,7 @@ export function schoolProblems(state: DemoState, schoolId: string, limit = 3): P
 }
 
 /** The single best reason for a mentor to open a school now, and what to do there. */
-export function mentorNextAction(state: DemoState, schoolId: string): { reason: string; action: string; href: string } {
+export function mentorNextAction(state: WorkspaceState, schoolId: string): { reason: string; action: string; href: string } {
   const own = `/mentor/schools/${schoolId}`;
   const w = schoolWorkload(state, schoolId);
   const toReview = w.reportsToReview + w.evidenceToReview;
@@ -658,7 +659,7 @@ export function mentorNextAction(state: DemoState, schoolId: string): { reason: 
 export type LevelSet = { label: string; levels: number[] };
 
 /** Agreed pillar levels, 1 to 4. Empty until the April readiness audit is signed by both sides. */
-export function agreedLevels(state: DemoState, schoolId: string): LevelSet[] {
+export function agreedLevels(state: WorkspaceState, schoolId: string): LevelSet[] {
   const audit = schoolAudit(state, schoolId);
   if (audit?.status !== "locked") return [];
   // Release 1 records one audit a year, so there is no later set to compare with yet.
@@ -666,7 +667,7 @@ export function agreedLevels(state: DemoState, schoolId: string): LevelSet[] {
 }
 
 /** Decisions and follow-ups for one FTSI office role, using only pages that role can open. */
-export function officeTasks(state: DemoState, role: DemoSession["role"]): Task[] {
+export function officeTasks(state: WorkspaceState, role: ActingAs["role"]): Task[] {
   const name = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "FTSI";
   const person = (id: string) => state.users.find((u) => u.id === id)?.fullName ?? "";
   const tasks: Task[] = [];
@@ -694,7 +695,7 @@ export function officeTasks(state: DemoState, role: DemoSession["role"]): Task[]
 }
 
 /** Schools with a reason to act, the most in need first. */
-export function schoolsNeedingAttention(state: DemoState) {
+export function schoolsNeedingAttention(state: WorkspaceState) {
   return state.schools
     .map((school) => {
       const w = schoolWorkload(state, school.id);
@@ -716,11 +717,43 @@ export function schoolsNeedingAttention(state: DemoState) {
 export type ActivityGroup = "todo" | "upcoming" | "done" | "other";
 
 /** Which Activities tab a record belongs to for this person. "other" appears under All only. */
-export function activityGroup(activity: DemoActivity, session: DemoSession): ActivityGroup {
+export function activityGroup(activity: ActivityRecord, session: ActingAs, today: string): ActivityGroup {
   const { status } = activity;
   if (session.role === "principal" && status === "submitted") return "todo";
   if (session.role === "mentor" && status === "report_submitted") return "todo";
   if ((status === "draft" || status === "report_due") && (session.role === "coordinator" || (!isInternalRole(session.role) && activity.teacherId === session.userId))) return "todo";
   if (["report_submitted", "accepted", "cancelled"].includes(status)) return "done";
-  return activity.plannedOn >= DEMO_TODAY ? "upcoming" : "other";
+  return activity.plannedOn >= today ? "upcoming" : "other";
+}
+
+/* ----------------------------------------------------- rules both modes use */
+
+export function leadsPillar(school: SchoolRecord, userId: string, pillarNumber: number | null): boolean {
+  return school.pillarLeads.some((l) => l.userId === userId && l.pillarNumber === pillarNumber);
+}
+
+/** Coordinators act on every activity; pillar leads on their pillars; teachers on their own. */
+export function canWorkOnActivity(state: WorkspaceState, session: ActingAs | null, activity: Pick<ActivityRecord, "schoolId" | "teacherId" | "pillarNumber">): boolean {
+  if (!session || !can(session.role, "activity.create") || !canAccessSchool(state, session, activity.schoolId)) return false;
+  if (session.role === "coordinator" || activity.teacherId === session.userId) return true;
+  const school = state.schools.find((s) => s.id === activity.schoolId);
+  return session.role === "pillar_lead" && !!school && leadsPillar(school, session.userId, activity.pillarNumber);
+}
+
+export function blockedDateFor(state: WorkspaceState, schoolId: string, on: string): BlockedDateRecord | undefined {
+  return state.blockedDates.find((b) => b.schoolId === schoolId && on >= b.startsOn && on <= b.endsOn);
+}
+
+/** Highest attendance an activity can report, from the aggregate class-section counts. */
+export function sectionTotals(school: SchoolRecord, sections: string[]) {
+  const rows = school.classSections.filter((c) => sections.includes(`${c.grade}${c.section}`));
+  return {
+    girls: rows.reduce((sum, c) => sum + c.girlsCount, 0),
+    boys: rows.reduce((sum, c) => sum + c.boysCount, 0),
+  };
+}
+
+/** A quarter can be prepared once it has entered its final week. */
+export function canPrepareQuarter(school: SchoolRecord, quarter: Quarter, today: string): boolean {
+  return addPlainDays(quarterEnd(quarter, school.sessionStartsOn), -7) <= today;
 }

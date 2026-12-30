@@ -5,7 +5,7 @@ import { BandLabel, Bar, Muted, Section, score } from "@/components/shared/kit";
 import { PageHeader } from "@/components/shared/page-header";
 import { PillarMark } from "@/components/shared/pillar-mark";
 import { StageBar } from "@/components/shared/stage-bar";
-import { currentProgress, schoolStages, waitingForOthers } from "@/lib/demo/selectors";
+import { currentProgress, schoolStages, waitingForOthers } from "@/lib/workspace/selectors";
 import { CreateActivity, ToDo, useSchoolHome } from "./parts";
 
 export function CoordinatorHome({ schoolId }: { schoolId: string }) {

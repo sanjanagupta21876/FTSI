@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { PILLARS } from "@/lib/constants/pillars";
-import { activeMentorId, behindPillars, currentProgress, currentStageName, evidenceSummary, schoolAudit, schoolWorkload } from "@/lib/demo/selectors";
-import type { DemoAudit } from "@/lib/demo/types";
-import { useDemoSession } from "./shell";
+import { activeMentorId, behindPillars, currentProgress, currentStageName, evidenceSummary, schoolAudit, schoolWorkload } from "@/lib/workspace/selectors";
+import type { AuditRecord } from "@/lib/workspace/types";
+import { useWorkspace } from "@/components/workspace/context";
 
 export const mean = (values: Array<number | null>) => {
   const known = values.filter((v): v is number => v !== null);
@@ -12,7 +12,7 @@ export const mean = (values: Array<number | null>) => {
 };
 
 export function useProgramme() {
-  const demo = useDemoSession();
+  const demo = useWorkspace();
   const { state } = demo;
   const rows = React.useMemo(
     () =>
@@ -33,4 +33,4 @@ export function useProgramme() {
 }
 export type ProgrammeRow = ReturnType<typeof useProgramme>["rows"][number];
 
-export const levelTotal = (audit: Pick<DemoAudit, "pillarLevels"> | undefined) => Object.values(audit?.pillarLevels ?? {}).reduce((n, l) => n + l.level, 0);
+export const levelTotal = (audit: Pick<AuditRecord, "pillarLevels"> | undefined) => Object.values(audit?.pillarLevels ?? {}).reduce((n, l) => n + l.level, 0);

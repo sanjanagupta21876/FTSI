@@ -4,11 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { formatDisplayDate } from "@/lib/dates";
-import type { DemoActivity, DemoEvidenceItem } from "@/lib/demo/types";
+import type { ActivityRecord, EvidenceItemRecord } from "@/lib/workspace/types";
 import { ActionForm, EvidenceLink, Facts, Field, ReasonButton } from "@/components/shared/kit";
-import { useDemoSession } from "./shell";
+import { useWorkspace } from "@/components/workspace/context";
 
-export function ReportFacts({ activity }: { activity: DemoActivity }) {
+export function ReportFacts({ activity }: { activity: ActivityRecord }) {
   const r = activity.report;
   if (!r) return null;
   return (
@@ -44,8 +44,8 @@ function Accept({ label, title, description, onSubmit }: { label: string; title:
   );
 }
 
-export function ReportDecision({ activity }: { activity: DemoActivity }) {
-  const { run } = useDemoSession();
+export function ReportDecision({ activity }: { activity: ActivityRecord }) {
+  const { run } = useWorkspace();
   return (
     <div className="flex flex-wrap gap-2">
       <ReasonButton label="Return report" title="Return this report?" description="The original due date still applies." onSubmit={(note) => run("reviewReport", { id: activity.id, accept: false, note })} />
@@ -54,8 +54,8 @@ export function ReportDecision({ activity }: { activity: DemoActivity }) {
   );
 }
 
-export function EvidenceDecision({ item }: { item: DemoEvidenceItem }) {
-  const { run } = useDemoSession();
+export function EvidenceDecision({ item }: { item: EvidenceItemRecord }) {
+  const { run } = useWorkspace();
   return (
     <div className="flex flex-wrap gap-2">
       <ReasonButton label="Return evidence" title="Return this evidence?" onSubmit={(note) => run("reviewEvidence", { id: item.id, accept: false, note })} />
@@ -64,7 +64,7 @@ export function EvidenceDecision({ item }: { item: DemoEvidenceItem }) {
   );
 }
 
-export function EvidenceSource({ item }: { item: DemoEvidenceItem }) {
+export function EvidenceSource({ item }: { item: EvidenceItemRecord }) {
   return (
     <div className="space-y-0.5 text-xs text-ink-muted">
       {item.url ? <EvidenceLink url={item.url} /> : <span>Held at school</span>}

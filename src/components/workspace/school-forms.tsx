@@ -10,20 +10,21 @@ import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { can } from "@/lib/auth/permissions";
 import { PILLARS } from "@/lib/constants/pillars";
-import { formatDisplayDate } from "@/lib/dates";
-import { DEMO_TODAY } from "@/lib/demo/clock";
-import { addDays, blockedDateFor, canWorkOnActivity, sectionTotals, type CommandInput } from "@/lib/demo/engine";
-import { ACTIVITY_CHECKS } from "@/lib/demo/seed/reference";
-import { ACTIVITY_TYPES, CURRENT_QUARTER, approvedPlan, schoolStaff } from "@/lib/demo/selectors";
-import type { DemoActivity, DemoAnnualPlan, DemoAudit, DemoBlockedDate, DemoEvidenceItem, DemoSchool } from "@/lib/demo/types";
+import { addPlainDays, formatDisplayDate, weekStart } from "@/lib/dates";
+import { blockedDateFor, canWorkOnActivity, sectionTotals } from "@/lib/workspace/selectors";
+import type { CommandInput } from "@/lib/workspace/commands";
+import { ACTIVITY_CHECKS } from "@/lib/workspace/reference";
+import { ACTIVITY_TYPES, currentQuarter, approvedPlan, schoolStaff } from "@/lib/workspace/selectors";
+import type { ActivityRecord, AnnualPlanRecord, AuditRecord, BlockedDateRecord, EvidenceItemRecord, SchoolRecord } from "@/lib/workspace/types";
 import { QUARTER_LABELS } from "@/lib/programme-year";
 import { ActionForm, Field, Section } from "@/components/shared/kit";
 import { StepForm } from "@/components/shared/step-form";
 import { draftValue } from "@/lib/form-draft";
-import { useDemoSession } from "./shell";
+import { settle } from "@/lib/outcome";
+import { useToday, useWorkspace } from "@/components/workspace/context";
 
 const PRIVACY = "Do not enter student names, contact details or incident details.";
-const TYPES = Object.keys(ACTIVITY_TYPES) as Array<DemoActivity["type"]>;
+const TYPES = Object.keys(ACTIVITY_TYPES) as Array<ActivityRecord["type"]>;
 const checkbox = "h-5 w-5 shrink-0 accent-primary";
 const choice = "flex min-h-11 items-center gap-2.5 text-sm text-ink sm:min-h-9";
 
@@ -33,10 +34,11 @@ const pick = <T extends string>(options: readonly T[], value: string, fallback: 
 /* ------------------------------------------------------------- activities */
 
 export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; activityId?: string }) {
-  const { state, session, user, run } = useDemoSession();
+  const today = useToday();
+  const { state, session, user, run } = useWorkspace();
   const router = useRouter();
   const asked = useSearchParams().get("date") ?? "";
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= DEMO_TODAY ? asked : "";
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= today ? asked : "";
   const draftKey = `activity:${schoolId}:${user.id}:${activityId ?? `new${day}`}`;
   const school = state.schools.find((s) => s.id === schoolId);
   const existing = state.activities.find((a) => a.id === activityId && a.schoolId === schoolId);
@@ -44,8 +46,8 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
 
   // A pillar lead may only create the types that belong to their pillars.
   const types = TYPES.filter((t) => session.role !== "pillar_lead" || school?.pillarLeads.some((l) => l.userId === user.id && ACTIVITY_TYPES[t].pillars.includes(l.pillarNumber)));
-  const [type, setType] = React.useState<DemoActivity["type"]>(() => pick(types, draftValue(draftKey, "type") ?? "", existing?.type ?? types[0] ?? "ai_lesson"));
-  const [plannedOn, setPlannedOn] = React.useState(() => draftValue(draftKey, "plannedOn") ?? existing?.plannedOn ?? (day || addDays(DEMO_TODAY, 14)));
+  const [type, setType] = React.useState<ActivityRecord["type"]>(() => pick(types, draftValue(draftKey, "type") ?? "", existing?.type ?? types[0] ?? "ai_lesson"));
+  const [plannedOn, setPlannedOn] = React.useState(() => draftValue(draftKey, "plannedOn") ?? existing?.plannedOn ?? (day || addPlainDays(today, 14)));
 
   if (!school) return null;
   if (!can(session.role, "activity.create") || (activityId && (!existing || existing.status !== "draft" || !canWorkOnActivity(state, session, existing))))
@@ -108,11 +110,11 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
             },
             {
               title: "When and who",
-              check: (v) => (v.text("plannedOn") < DEMO_TODAY || v.text("plannedOn") > school.sessionEndsOn ? `Choose a date from ${formatDisplayDate(DEMO_TODAY)} to ${formatDisplayDate(school.sessionEndsOn)}.` : !v.text("startTime") ? "Enter a start time." : clash && v.text("override").trim().length < 10 ? "This date is blocked. Choose another date, or give a reason of at least 10 characters." : v.text("venue").trim().length < 2 ? "Enter a venue." : type !== "teacher_training" && !v.all("sections").length ? "Choose at least one class." : null),
+              check: (v) => (v.text("plannedOn") < today || v.text("plannedOn") > school.sessionEndsOn ? `Choose a date from ${formatDisplayDate(today)} to ${formatDisplayDate(school.sessionEndsOn)}.` : !v.text("startTime") ? "Enter a start time." : clash && v.text("override").trim().length < 10 ? "This date is blocked. Choose another date, or give a reason of at least 10 characters." : v.text("venue").trim().length < 2 ? "Enter a venue." : type !== "teacher_training" && !v.all("sections").length ? "Choose at least one class." : null),
               content: (
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Date"><Input type="date" name="plannedOn" min={DEMO_TODAY} max={school.sessionEndsOn} value={plannedOn} onChange={(e) => setPlannedOn(e.target.value)} /></Field>
+                    <Field label="Date"><Input type="date" name="plannedOn" min={today} max={school.sessionEndsOn} value={plannedOn} onChange={(e) => setPlannedOn(e.target.value)} /></Field>
                     <Field label="Start time"><Input type="time" name="startTime" defaultValue={existing?.startTime ?? "10:00"} /></Field>
                   </div>
                   {clash && (
@@ -161,8 +163,8 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
   );
 }
 
-export function UpdateButton({ activity }: { activity: DemoActivity }) {
-  const { run } = useDemoSession();
+export function UpdateButton({ activity }: { activity: ActivityRecord }) {
+  const { run } = useWorkspace();
   return (
     <Modal title="Add an implementation update" trigger={<Button size="sm" variant="secondary">Add update</Button>}>
       {(close) => <ActionForm submitLabel="Add update" onDone={close} onSubmit={(v) => run("addActivityUpdate", { id: activity.id, text: v.text("text") })}><Field label="Update" hint={PRIVACY}><Textarea name="text" /></Field></ActionForm>}
@@ -189,8 +191,9 @@ function AttendanceTotal({ names }: { names: string[] }) {
   return <p ref={line} aria-live="polite" className="rounded-md bg-surface-muted px-3 py-2 text-sm text-ink">Total present: <span className="font-semibold tabular-nums">{total}</span></p>;
 }
 
-export function ReportButton({ activity }: { activity: DemoActivity }) {
-  const { state, user, run } = useDemoSession();
+export function ReportButton({ activity }: { activity: ActivityRecord }) {
+  const today = useToday();
+  const { state, user, run } = useWorkspace();
   const school = state.schools.find((s) => s.id === activity.schoolId);
   if (!school) return null;
   const r = activity.report;
@@ -214,7 +217,7 @@ export function ReportButton({ activity }: { activity: DemoActivity }) {
         >
           {r?.reviewNote && <p className="rounded-md border border-attention/25 bg-attention-soft px-3 py-2 text-sm text-ink"><span className="font-medium">Mentor: </span>{r.reviewNote}</p>}
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-            <Field label="Held on"><Input type="date" name="conductedOn" min={school.sessionStartsOn} max={DEMO_TODAY} defaultValue={r?.conductedOn ?? (activity.plannedOn < DEMO_TODAY ? activity.plannedOn : DEMO_TODAY)} /></Field>
+            <Field label="Held on"><Input type="date" name="conductedOn" min={school.sessionStartsOn} max={today} defaultValue={r?.conductedOn ?? (activity.plannedOn < today ? activity.plannedOn : today)} /></Field>
             <Field label="How did it go?"><Select name="rating" defaultValue={r?.rating ?? 4}>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} of 5</option>)}</Select></Field>
             {!training && <>
               <Field label="Girls" hint={`Up to ${totals.girls}`}><Input type="number" inputMode="numeric" name="girls" min={0} max={totals.girls} defaultValue={r?.girls} /></Field>
@@ -242,8 +245,9 @@ export function ReportButton({ activity }: { activity: DemoActivity }) {
 
 /* ---------------------------------------------------------- evidence, lab */
 
-export function EvidenceButton({ schoolId, requirementId, existing }: { schoolId: string; requirementId: string; existing?: DemoEvidenceItem }) {
-  const { state, run } = useDemoSession();
+export function EvidenceButton({ schoolId, requirementId, existing }: { schoolId: string; requirementId: string; existing?: EvidenceItemRecord }) {
+  const today = useToday();
+  const { state, run } = useWorkspace();
   const requirement = state.evidenceRequirements.find((r) => r.id === requirementId);
   if (!requirement) return null;
   const activities = state.activities.filter((a) => a.schoolId === schoolId && a.report && (requirement.pillarNumber === null || a.pillarNumber === requirement.pillarNumber));
@@ -261,7 +265,7 @@ export function EvidenceButton({ schoolId, requirementId, existing }: { schoolId
           })}
         >
           {existing?.reviewNote && <p className="rounded-md border border-attention/25 bg-attention-soft px-3 py-2 text-sm text-ink"><span className="font-medium">Mentor: </span>{existing.reviewNote}</p>}
-          <Field label="Date of the record"><Input type="date" name="evidenceOn" max={DEMO_TODAY} defaultValue={existing?.evidenceOn ?? DEMO_TODAY} /></Field>
+          <Field label="Date of the record"><Input type="date" name="evidenceOn" max={today} defaultValue={existing?.evidenceOn ?? today} /></Field>
           <Field label="Where is it kept?"><Select name="storage" defaultValue={existing?.storage ?? "link"}><option value="link">Online, in the school&apos;s own drive</option><option value="held_at_school">On paper at the school</option></Select></Field>
           <Field label="Link (online records)" hint="Must start with https://. For a demonstration use a .example address."><Input name="url" type="url" defaultValue={existing?.url} placeholder="https://" autoComplete="off" /></Field>
           {activities.length > 0 && <Field label="Related activity (optional)"><Select name="activityId" defaultValue={existing?.activityId ?? ""}><option value="">None</option>{activities.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</Select></Field>}
@@ -274,12 +278,14 @@ export function EvidenceButton({ schoolId, requirementId, existing }: { schoolId
 }
 
 export function LabWeekButton({ schoolId }: { schoolId: string }) {
-  const { run } = useDemoSession();
+  const today = useToday();
+  const { run } = useWorkspace();
+  const thisWeek = weekStart(today);
   return (
     <Modal title="Record a lab week" description="Saving a week that already exists updates it." trigger={<Button size="sm">Record week</Button>}>
       {(close) => (
         <ActionForm submitLabel="Save week" onDone={close} onSubmit={(v) => run("saveLabWeek", { schoolId, weekStartsOn: v.text("week"), timetabled: v.number("timetabled"), used: v.number("used") })}>
-          <Field label="Week starting (Monday)"><Input type="date" name="week" max={DEMO_TODAY} step={7} min="2026-03-30" defaultValue="2026-12-21" /></Field>
+          <Field label="Week starting (Monday)"><Input type="date" name="week" max={thisWeek} defaultValue={addPlainDays(thisWeek, -7)} /></Field>
           <div className="grid grid-cols-2 gap-4"><Field label="Timetabled periods"><Input type="number" name="timetabled" min={1} max={60} /></Field><Field label="Periods used"><Input type="number" name="used" min={0} max={60} /></Field></div>
         </ActionForm>
       )}
@@ -290,10 +296,11 @@ export function LabWeekButton({ schoolId }: { schoolId: string }) {
 /* -------------------------------------------------------- readiness audit */
 
 export function StartAuditButton({ schoolId }: { schoolId: string }) {
-  const { run } = useDemoSession();
+  const today = useToday();
+  const { run } = useWorkspace();
   return (
     <Modal title="Start the readiness audit" trigger={<Button size="sm">Start audit</Button>}>
-      {(close) => <ActionForm submitLabel="Start audit" onDone={close} onSubmit={(v) => run("startAudit", { schoolId, visitOn: v.text("visitOn") })}><Field label="Baseline visit date"><Input type="date" name="visitOn" defaultValue={DEMO_TODAY} /></Field></ActionForm>}
+      {(close) => <ActionForm submitLabel="Start audit" onDone={close} onSubmit={(v) => run("startAudit", { schoolId, visitOn: v.text("visitOn") })}><Field label="Baseline visit date"><Input type="date" name="visitOn" defaultValue={today} /></Field></ActionForm>}
     </Modal>
   );
 }
@@ -303,8 +310,8 @@ type Answer = (typeof ANSWERS)[number];
 const ANSWER_LABEL: Record<Answer, string> = { yes: "Yes", partly: "Partly", no: "No" };
 
 /** One question. Yes saves at once. Partly and No save as soon as the short note is written. */
-export function AuditQuestion({ schoolId, audit, question }: { schoolId: string; audit: DemoAudit; question: { id: string; text: string } }) {
-  const { run } = useDemoSession();
+export function AuditQuestion({ schoolId, audit, question }: { schoolId: string; audit: AuditRecord; question: { id: string; text: string } }) {
+  const { run } = useWorkspace();
   const given = audit.answers.find((a) => a.questionId === question.id);
   const [answer, setAnswer] = React.useState<Answer | undefined>(given?.answer);
   const [note, setNote] = React.useState(given?.note ?? "");
@@ -314,7 +321,7 @@ export function AuditQuestion({ schoolId, audit, question }: { schoolId: string;
     if (!next || (next !== "yes" && !text.trim())) return;
     if (given?.answer === next && given.note === text.trim()) return;
     const outcome = run("saveAuditAnswers", { schoolId, answers: [{ questionId: question.id, answer: next, note: text.trim() }] });
-    setError(outcome.ok ? null : outcome.message);
+    settle(outcome, (o) => setError(o.ok ? null : o.message));
   };
   return (
     <fieldset className="space-y-3 py-4 first:pt-0 last:pb-0">
@@ -335,7 +342,7 @@ export function AuditQuestion({ schoolId, audit, question }: { schoolId: string;
 }
 
 export function LevelButton({ schoolId, pillarNumber, level }: { schoolId: string; pillarNumber: number; level: number }) {
-  const { run } = useDemoSession();
+  const { run } = useWorkspace();
   return (
     <Modal title={`Adjust level: ${PILLARS[pillarNumber - 1]?.name}`} description="The suggested level comes from the three answers. Changing an answer resets it." trigger={<Button size="sm" variant="ghost">Adjust level</Button>}>
       {(close) => <ActionForm submitLabel="Save level" onDone={close} onSubmit={(v) => run("setPillarLevel", { schoolId, pillarNumber, level: ([1, 2, 3, 4] as const).find((n) => n === v.number("level")) ?? 1 })}><Field label="Level"><Select name="level" defaultValue={level}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>Level {n}</option>)}</Select></Field></ActionForm>}
@@ -345,8 +352,8 @@ export function LevelButton({ schoolId, pillarNumber, level }: { schoolId: strin
 
 const SURVEYS = [["teacher_ai", "Teacher AI readiness"], ["student_ai", "Student AI awareness"], ["student_cyber", "Student cyber-safety awareness"]] as const;
 
-export function AuditSummaryForm({ schoolId, audit }: { schoolId: string; audit: DemoAudit }) {
-  const { run } = useDemoSession();
+export function AuditSummaryForm({ schoolId, audit }: { schoolId: string; audit: AuditRecord }) {
+  const { run } = useWorkspace();
   return (
     <ActionForm
       submitLabel="Save gaps and surveys"
@@ -367,8 +374,8 @@ export function AuditSummaryForm({ schoolId, audit }: { schoolId: string; audit:
 
 /* ------------------------------------------------------ plan and calendar */
 
-export function PlanForm({ schoolId, plan }: { schoolId: string; plan: DemoAnnualPlan }) {
-  const { run } = useDemoSession();
+export function PlanForm({ schoolId, plan }: { schoolId: string; plan: AnnualPlanRecord }) {
+  const { run } = useWorkspace();
   return (
     <ActionForm
       submitLabel="Submit to Principal"
@@ -393,10 +400,10 @@ export function PlanForm({ schoolId, plan }: { schoolId: string; plan: DemoAnnua
   );
 }
 
-const KINDS = ["holiday", "exam", "practical", "event"] as const satisfies readonly DemoBlockedDate["kind"][];
+const KINDS = ["holiday", "exam", "practical", "event"] as const satisfies readonly BlockedDateRecord["kind"][];
 
-export function BlockDatesButton({ school }: { school: DemoSchool }) {
-  const { run } = useDemoSession();
+export function BlockDatesButton({ school }: { school: SchoolRecord }) {
+  const { run } = useWorkspace();
   return (
     <Modal title="Block dates" description="Activities on blocked dates need a written reason." trigger={<Button size="sm" variant="secondary">Block dates</Button>}>
       {(close) => (
@@ -413,12 +420,12 @@ export function BlockDatesButton({ school }: { school: DemoSchool }) {
 /* ------------------------------------------------------------- indicators */
 
 export function IndicatorsButton({ schoolId }: { schoolId: string }) {
-  const { state, run } = useDemoSession();
+  const { state, run } = useWorkspace();
   const rows = state.indicators.filter((i) => i.schoolId === schoolId).sort((a, b) => b.quarter.localeCompare(a.quarter));
   const latest = rows[0];
   const input = (v: { number: (n: string) => number }): CommandInput<"confirmIndicators"> => ({ schoolId, certifiedTeachers: v.number("certified"), testedPrototypes: v.number("prototypes") });
   return (
-    <Modal title={`Confirm counts for ${QUARTER_LABELS[CURRENT_QUARTER]}`} description="Totals since April. They feed the live scorecard and are not covered by activity reports." trigger={<Button size="sm" variant="secondary">Confirm counts</Button>}>
+    <Modal title={`Confirm counts for ${QUARTER_LABELS[currentQuarter(state)]}`} description="Totals since April. They feed the live scorecard and are not covered by activity reports." trigger={<Button size="sm" variant="secondary">Confirm counts</Button>}>
       {(close) => (
         <ActionForm submitLabel="Confirm counts" onDone={close} onSubmit={(v) => run("confirmIndicators", input(v))}>
           <Field label="Teachers certified"><Input type="number" min={0} name="certified" defaultValue={latest?.certifiedTeachers} /></Field>

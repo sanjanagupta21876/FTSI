@@ -1,4 +1,4 @@
-import { SchoolTeam } from "@/components/demo/school-team";
+import { SchoolTeam } from "@/components/workspace/school-team";
 import { NoPermissionState } from "@/components/shared/states";
 import { addClassAction, removeClassAction, saveClubAction, setPillarLeadAction } from "@/features/team/actions";
 import { TeamPage } from "@/features/team/components/team-page";

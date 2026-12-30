@@ -15,11 +15,11 @@ import { can } from "@/lib/auth/permissions";
 import { ALL_ROLES, ROLE_META, SCHOOL_ROLES, isInternalRole, type AppRole } from "@/lib/constants/roles";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/dates";
 import { QUARTER_LABELS } from "@/lib/programme-year";
-import { ActionForm, ConfirmButton, Field, Muted, ReasonButton, Section, announce, score } from "@/components/shared/kit";
-import { useDemoSession } from "./shell";
+import { ActionButton, ActionForm, ConfirmButton, Field, Muted, ReasonButton, Section, score } from "@/components/shared/kit";
+import { useWorkspace } from "@/components/workspace/context";
 
 function InvitePerson() {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const roles = session.role === "admin" ? ALL_ROLES : SCHOOL_ROLES;
   const [role, setRole] = React.useState<AppRole>("teacher");
   return (
@@ -37,7 +37,7 @@ function InvitePerson() {
 }
 
 export function AdminUsers() {
-  const { state, run } = useDemoSession();
+  const { state, run } = useWorkspace();
   const [query, setQuery] = React.useState("");
   const school = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "Merapath";
   const people = state.users
@@ -86,7 +86,7 @@ export function AdminUsers() {
                         {i.status === "pending" && (
                           <div className="flex flex-wrap justify-end gap-2">
                             <ConfirmButton label="Revoke" title={`Revoke the invitation for ${i.fullName}?`} description="The person can no longer join with it." onConfirm={() => run("revokeInvitation", { id: i.id })} />
-                            <Button size="sm" variant="secondary" onClick={() => announce(run("simulateAcceptance", { id: i.id }))}>Simulate acceptance</Button>
+                            <ActionButton size="sm" variant="secondary" onAction={() => run("simulateAcceptance", { id: i.id })}>Simulate acceptance</ActionButton>
                           </div>
                         )}
                       </Td>
@@ -103,7 +103,7 @@ export function AdminUsers() {
 }
 
 export function AdminScorecards() {
-  const { state, session, run } = useDemoSession();
+  const { state, session, run } = useWorkspace();
   const release = can(session.role, "scorecard.release");
   const name = (id: string) => state.schools.find((s) => s.id === id)?.name ?? "";
   const signed = state.scorecards.filter((s) => s.status === "signed");
@@ -126,7 +126,7 @@ export function AdminScorecards() {
                 </div>
                 <div className="flex gap-2">
                   <Button asChild size="sm" variant="secondary"><Link href={`/school/${s.schoolId}/scorecards/${s.period}`}>Review</Link></Button>
-                  {release ? <Button size="sm" onClick={() => announce(run("releaseScorecard", { id: s.id }))}>Release</Button> : <Badge variant="attention">Awaiting Director</Badge>}
+                  {release ? <ActionButton size="sm" onAction={() => run("releaseScorecard", { id: s.id })}>Release</ActionButton> : <Badge variant="attention">Awaiting Director</Badge>}
                 </div>
               </li>
             ))}
@@ -150,7 +150,7 @@ export function AdminScorecards() {
 }
 
 export function AdminSettings() {
-  const { state, run } = useDemoSession();
+  const { state, run } = useWorkspace();
   return (
     <div className="max-w-4xl space-y-6">
       <PageHeader title="Settings" description="Programme rules used across every school." />
@@ -181,7 +181,7 @@ export function AdminSettings() {
 }
 
 export function AdminAuditLog() {
-  const { state } = useDemoSession();
+  const { state } = useWorkspace();
   const [query, setQuery] = React.useState("");
   const [school, setSchool] = React.useState("all");
   const name = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "Platform";

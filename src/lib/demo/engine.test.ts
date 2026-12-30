@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { execute, type CommandInput, type CommandName, type ActivityInput } from "./engine";
 import { createInitialDemoState } from "./seed";
-import { canAccessSchool, computeMetrics, currentProgress, latestScorecard } from "./selectors";
-import type { DemoSession, DemoState } from "./types";
+import { canAccessSchool, computeMetrics, currentProgress, latestScorecard } from "@/lib/workspace/selectors";
+import type { ActingAs, WorkspaceState } from "@/lib/workspace/types";
 
 const H = "sch-horizon";
 const as = {
@@ -14,13 +14,13 @@ const as = {
   ops: { userId: "u-ops", role: "ops", schoolId: null },
   lakeside: { userId: "u-l-coord", role: "coordinator", schoolId: "sch-lakeside" },
   lakesidePrincipal: { userId: "u-l-principal", role: "principal", schoolId: "sch-lakeside" },
-} satisfies Record<string, DemoSession>;
+} satisfies Record<string, ActingAs>;
 
 function demo() {
-  let state: DemoState = createInitialDemoState();
+  let state: WorkspaceState = createInitialDemoState();
   return {
     get state() { return state; },
-    do<K extends CommandName>(session: DemoSession, name: K, input: CommandInput<K>) {
+    do<K extends CommandName>(session: ActingAs, name: K, input: CommandInput<K>) {
       const result = execute({ ...state, session }, name, input);
       if (result.outcome.ok) state = result.state;
       return result.outcome;

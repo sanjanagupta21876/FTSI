@@ -12,18 +12,17 @@ import { Modal } from "@/components/ui/modal";
 import { Table, Td } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
 import { PILLARS } from "@/lib/constants/pillars";
-import { formatDisplayDate } from "@/lib/dates";
-import { DEMO_TODAY } from "@/lib/demo/clock";
-import { addDays } from "@/lib/demo/engine";
-import { behindPillars, currentProgress, currentStageName, recommendations, schoolAudit, schoolWorkload, supportNeed, visibleSchools } from "@/lib/demo/selectors";
+import { addPlainDays, formatDisplayDate } from "@/lib/dates";
+import { behindPillars, currentProgress, currentStageName, recommendations, schoolAudit, schoolWorkload, supportNeed, visibleSchools } from "@/lib/workspace/selectors";
 import { ActionForm, BandLabel, BarList, Field, Muted, Section, StatRow, score } from "@/components/shared/kit";
 import { EvidenceDecision, EvidenceSource, ReportDecision, ReportFacts } from "./reviews";
 import { ActionTable, CheckInList, RecoveryList, VisitList } from "./school-actions";
-import { useDemoSession } from "./shell";
+import { useToday, useWorkspace } from "@/components/workspace/context";
 
 /** A check-in is due seven days after the previous one. */
 export function useMentorSchools() {
-  const demo = useDemoSession();
+  const today = useToday();
+  const demo = useWorkspace();
   const { state, session } = demo;
   const rows = visibleSchools(state, session)
     .map((school) => {
@@ -31,11 +30,11 @@ export function useMentorSchools() {
       const audit = schoolAudit(state, school.id);
       return {
         school, audit, last,
-        checkInDue: last ? addDays(last, 7) : DEMO_TODAY,
+        checkInDue: last ? addPlainDays(last, 7) : today,
         workload: schoolWorkload(state, school.id),
         progress: currentProgress(state, school.id),
         behind: behindPillars(state, school.id),
-        visit: state.visits.find((v) => v.schoolId === school.id && v.month === `${DEMO_TODAY.slice(0, 7)}-01`),
+        visit: state.visits.find((v) => v.schoolId === school.id && v.month === `${today.slice(0, 7)}-01`),
         need: supportNeed(state, school.id),
       };
     })
@@ -88,14 +87,15 @@ export function MentorReviews() {
 }
 
 function VisitActions({ schoolId }: { schoolId: string }) {
-  const { state, run } = useDemoSession();
+  const today = useToday();
+  const { state, run } = useWorkspace();
   const planned = state.visits.find((v) => v.schoolId === schoolId && v.status === "planned");
   if (!planned)
     return (
       <Modal title="Plan a monthly visit" trigger={<Button size="sm" variant="secondary">Plan visit</Button>}>
         {(close) => (
           <ActionForm submitLabel="Plan visit" onDone={close} onSubmit={(v) => run("planVisit", { schoolId, plannedOn: v.text("plannedOn") })}>
-            <Field label="Visit date"><Input type="date" name="plannedOn" min={DEMO_TODAY} defaultValue="2027-01-12" /></Field>
+            <Field label="Visit date"><Input type="date" name="plannedOn" min={today} defaultValue={addPlainDays(today, 14)} /></Field>
           </ActionForm>
         )}
       </Modal>
@@ -108,7 +108,7 @@ function VisitActions({ schoolId }: { schoolId: string }) {
           onDone={close}
           onSubmit={(v) => run("recordVisit", { id: planned.id, heldOn: v.text("heldOn"), observation: v.text("observation"), pillarNotes: PILLARS.map((p) => ({ pillarNumber: p.number, mainResult: v.text(`result-${p.number}`), helpNeeded: v.text(`help-${p.number}`) })) })}
         >
-          <Field label="Visit held on" hint={`Planned for ${formatDisplayDate(planned.plannedOn)}.`}><Input type="date" name="heldOn" max={DEMO_TODAY} defaultValue={DEMO_TODAY} /></Field>
+          <Field label="Visit held on" hint={`Planned for ${formatDisplayDate(planned.plannedOn)}.`}><Input type="date" name="heldOn" max={today} defaultValue={today} /></Field>
           <Field label="Overall observation" hint="Do not enter student names, contact details or incident details."><Textarea name="observation" /></Field>
           <fieldset className="space-y-3">
             <legend className="text-sm font-medium text-ink">Pillar notes (at least one)</legend>
@@ -187,7 +187,8 @@ export function MentorSchool({ schoolId }: { schoolId: string }) {
 }
 
 export function MentorCheckIn({ schoolId }: { schoolId: string }) {
-  const { state, run } = useDemoSession();
+  const today = useToday();
+  const { state, run } = useWorkspace();
   const router = useRouter();
   const school = state.schools.find((s) => s.id === schoolId);
   const last = state.checkIns.filter((c) => c.schoolId === schoolId).sort((a, b) => b.heldOn.localeCompare(a.heldOn))[0];
@@ -197,7 +198,7 @@ export function MentorCheckIn({ schoolId }: { schoolId: string }) {
       {last && <Section title={`Previous check-in, ${formatDisplayDate(last.heldOn)}`}><p className="text-sm text-ink"><span className="text-ink-muted">Agreed next step: </span>{last.nextStep}</p></Section>}
       <Section title="This week">
         <ActionForm submitLabel="Save check-in" onDone={() => router.push(`/mentor/schools/${schoolId}`)} onSubmit={(v) => run("logCheckIn", { schoolId, heldOn: v.text("heldOn"), done: v.text("done"), due: v.text("due"), blocked: v.text("blocked"), nextStep: v.text("nextStep") })}>
-          <Field label="Date"><Input type="date" name="heldOn" max={DEMO_TODAY} defaultValue={DEMO_TODAY} className="sm:max-w-52" /></Field>
+          <Field label="Date"><Input type="date" name="heldOn" max={today} defaultValue={today} className="sm:max-w-52" /></Field>
           <Field label="What was done"><Textarea name="done" /></Field>
           <Field label="What is due"><Textarea name="due" /></Field>
           <Field label="What is blocked" hint="Write “None” if nothing is blocked."><Textarea name="blocked" /></Field>

@@ -1,4 +1,4 @@
-import { MentorCheckIn } from "@/components/demo/mentor";
+import { MentorCheckIn } from "@/components/workspace/mentor";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 import { isDemoMode } from "@/lib/env";
 

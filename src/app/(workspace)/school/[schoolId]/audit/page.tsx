@@ -1,4 +1,4 @@
-import { SchoolAudit } from "@/components/demo/school-audit";
+import { SchoolAudit } from "@/components/workspace/school-audit";
 import { isDemoMode } from "@/lib/env";
 import { PhaseModulePage } from "@/components/shared/phase-module-page";
 

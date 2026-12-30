@@ -13,22 +13,22 @@ import { Table, Td } from "@/components/ui/table";
 import { can } from "@/lib/auth/permissions";
 import { OPERATING_CYCLE, PILLARS } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
-import { canWorkOnActivity } from "@/lib/demo/engine";
-import { ACTIVITY_TYPES, approvedPlan, workingPlan, currentProgress, cyclePosition, latestScorecard, liveSnapshot, recommendations, schoolAudit } from "@/lib/demo/selectors";
-import { SCORECARD_QUESTIONS } from "@/lib/demo/seed/reference";
-import type { DemoActivity } from "@/lib/demo/types";
+import { canWorkOnActivity } from "@/lib/workspace/selectors";
+import { ACTIVITY_TYPES, approvedPlan, workingPlan, currentProgress, cyclePosition, latestScorecard, liveSnapshot, recommendations, schoolAudit } from "@/lib/workspace/selectors";
+import { SCORECARD_QUESTIONS } from "@/lib/workspace/reference";
+import type { ActivityRecord } from "@/lib/workspace/types";
 import { QUARTERS, QUARTER_LABELS, isQuarter } from "@/lib/programme-year";
-import { ActionForm, BandLabel, BarList, Facts, Field, Muted, ReasonButton, Section, StatRow, announce, score } from "@/components/shared/kit";
+import { ActionButton, ActionForm, BandLabel, BarList, Facts, Field, Muted, ReasonButton, Section, StatRow, score } from "@/components/shared/kit";
 import { ReportDecision, ReportFacts } from "./reviews";
 import { AddAction } from "./school-actions";
 import { IndicatorsButton, LabWeekButton, PlanForm, ReportButton, UpdateButton } from "./school-forms";
 import { ActivityList } from "./school-activities";
-import { useDemoSession } from "./shell";
+import { useWorkspace } from "@/components/workspace/context";
 import { TrendLine } from "./trend";
 
 type P = { schoolId: string };
 const useSchool = (schoolId: string) => {
-  const demo = useDemoSession();
+  const demo = useWorkspace();
   return { ...demo, school: demo.state.schools.find((s) => s.id === schoolId)! };
 };
 
@@ -49,10 +49,10 @@ export function SchoolPillar({ schoolId, number }: P & { number: number }) {
   );
 }
 
-function ActivityDecision({ activity: a }: { activity: DemoActivity }) {
-  const { session, run } = useDemoSession();
+function ActivityDecision({ activity: a }: { activity: ActivityRecord }) {
+  const { session, run } = useWorkspace();
   if (a.status !== "submitted" || !can(session.role, "activity.decide")) return null;
-  return <div className="flex gap-2"><ReasonButton label="Return" title="Return this activity?" onSubmit={(reason) => run("decideActivity", { id: a.id, approve: false, reason })} /><Button size="sm" onClick={() => announce(run("decideActivity", { id: a.id, approve: true }))}>Approve</Button></div>;
+  return <div className="flex gap-2"><ReasonButton label="Return" title="Return this activity?" onSubmit={(reason) => run("decideActivity", { id: a.id, approve: false, reason })} /><ActionButton size="sm" onAction={() => run("decideActivity", { id: a.id, approve: true })}>Approve</ActionButton></div>;
 }
 
 export function SchoolActivity({ schoolId, id }: P & { id: string }) {
@@ -87,10 +87,10 @@ export function SchoolPlan({ schoolId }: P) {
   const plans = state.annualPlans.filter((p) => p.schoolId === schoolId).sort((a, b) => b.version - a.version);
   const [picked, setPicked] = React.useState("");
   const plan = plans.find((p) => p.id === picked) ?? plans[0];
-  if (!plan) return <><PageHeader title="Year plan" actions={canStart && <Button size="sm" onClick={() => announce(run("startPlan", { schoolId }))}>Start year plan</Button>} /><Muted>No year plan yet. Planning starts after the readiness baseline is locked.</Muted></>;
+  if (!plan) return <><PageHeader title="Year plan" actions={canStart && <ActionButton size="sm" onAction={() => run("startPlan", { schoolId })}>Start year plan</ActionButton>} /><Muted>No year plan yet. Planning starts after the readiness baseline is locked.</Muted></>;
   return (
     <div className="space-y-6">
-      <PageHeader title="Year plan" description={`Version ${plan.version}. ${plan.decidedByName ? `Approved by ${plan.decidedByName} on ${formatDisplayDate(plan.decidedAt)}.` : ""}`} actions={<><StatusLabel status={plan.status} />{plan.status === "submitted" && can(session.role, "plan.decide") && <><ReasonButton label="Return" title="Return this plan?" onSubmit={(reason) => run("decidePlan", { id: plan.id, approve: false, reason })} /><Button size="sm" onClick={() => announce(run("decidePlan", { id: plan.id, approve: true }))}>Approve plan</Button></>}{canStart && <Button size="sm" variant="secondary" onClick={() => { if (announce(run("startPlan", { schoolId })).ok) setPicked(""); }}>Start a revision</Button>}</>} />
+      <PageHeader title="Year plan" description={`Version ${plan.version}. ${plan.decidedByName ? `Approved by ${plan.decidedByName} on ${formatDisplayDate(plan.decidedAt)}.` : ""}`} actions={<><StatusLabel status={plan.status} />{plan.status === "submitted" && can(session.role, "plan.decide") && <><ReasonButton label="Return" title="Return this plan?" onSubmit={(reason) => run("decidePlan", { id: plan.id, approve: false, reason })} /><ActionButton size="sm" onAction={() => run("decidePlan", { id: plan.id, approve: true })}>Approve plan</ActionButton></>}{canStart && <ActionButton size="sm" variant="secondary" onAction={() => run("startPlan", { schoolId })} onDone={() => setPicked("")}>Start a revision</ActionButton>}</>} />
       {plan.returnReason && plan.status === "draft" && <Section title="Returned by the Principal"><p className="text-sm">{plan.returnReason}</p></Section>}
       {plans.length > 1 && <Select aria-label="Plan version" value={plan.id} onChange={(e) => setPicked(e.target.value)} className="sm:max-w-60">{plans.map((p) => <option key={p.id} value={p.id}>Version {p.version} ({p.status})</option>)}</Select>}
       {plan.status === "draft" && editor ? <Section title={`Edit version ${plan.version}`}><PlanForm key={plan.id} schoolId={schoolId} plan={plan} /></Section> : <>
@@ -154,7 +154,7 @@ export function SchoolScorecard({ schoolId, period }: P & { period: string }) {
   const sign = card.status === "ready" && can(session.role, "scorecard.sign") && (session.role === "principal" ? !card.principalSignedAt : !card.mentorSignedAt);
   return (
     <div className="space-y-6">
-      <PageHeader title={`${QUARTER_LABELS[card.period]} scorecard`} description={card.snapshot ? `Version ${card.version}. Figures were frozen on ${formatDisplayDate(card.snapshot.capturedAt)}.` : "Live figures. They freeze when the Coordinator prepares the scorecard."} breadcrumbs={[{ label: "Scorecards", href: `/school/${schoolId}/scorecards` }, { label: card.period.toUpperCase() }]} actions={<><StatusLabel status={card.status} />{card.status === "draft" && can(session.role, "scorecard.prepare") && <Button size="sm" onClick={() => announce(run("prepareScorecard", { schoolId, period: card.period }))}>Prepare scorecard</Button>}{card.status === "signed" && can(session.role, "scorecard.release") && <Button size="sm" onClick={() => announce(run("releaseScorecard", { id: card.id }))}>Release</Button>}</>} />
+      <PageHeader title={`${QUARTER_LABELS[card.period]} scorecard`} description={card.snapshot ? `Version ${card.version}. Figures were frozen on ${formatDisplayDate(card.snapshot.capturedAt)}.` : "Live figures. They freeze when the Coordinator prepares the scorecard."} breadcrumbs={[{ label: "Scorecards", href: `/school/${schoolId}/scorecards` }, { label: card.period.toUpperCase() }]} actions={<><StatusLabel status={card.status} />{card.status === "draft" && can(session.role, "scorecard.prepare") && <ActionButton size="sm" onAction={() => run("prepareScorecard", { schoolId, period: card.period })}>Prepare scorecard</ActionButton>}{card.status === "signed" && can(session.role, "scorecard.release") && <ActionButton size="sm" onAction={() => run("releaseScorecard", { id: card.id })}>Release</ActionButton>}</>} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title={`Overall ${score(data.overall)}`} description="Six-pillar progress"><BarList items={data.pillars.map((p) => ({ label: PILLARS[p.pillarNumber - 1]!.name, value: p.score, note: <BandLabel band={p.band} /> }))} /></Section>
         <Section title="Performance areas" flush><Table caption="Performance areas" head={["Area", { label: "Result", right: true }]}>{data.metrics.map((m) => <tr key={m.areaKey}><Td className="text-ink">{m.label}</Td><Td right className="font-medium text-ink">{m.displayValue}</Td></tr>)}</Table></Section>
