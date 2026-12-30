@@ -410,31 +410,7 @@ export function BlockDatesButton({ school }: { school: DemoSchool }) {
   );
 }
 
-/* ------------------------------------------------------- team, indicators */
-
-export function PillarLeadButton({ school, pillarNumber }: { school: DemoSchool; pillarNumber: number }) {
-  const { state, run } = useDemoSession();
-  return (
-    <Modal title={`Lead for ${PILLARS[pillarNumber - 1]?.name}`} description="One person can lead at most two pillars." trigger={<Button size="sm" variant="ghost">Change<span className="sr-only"> lead for pillar {pillarNumber}</span></Button>}>
-      {(close) => <ActionForm submitLabel="Save lead" onDone={close} onSubmit={(v) => run("setPillarLead", { schoolId: school.id, pillarNumber, userId: v.text("userId") || null })}><Field label="Pillar lead"><Select name="userId" defaultValue={school.pillarLeads.find((l) => l.pillarNumber === pillarNumber)?.userId ?? ""}><option value="">Not assigned</option>{schoolStaff(state, school.id).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select></Field></ActionForm>}
-    </Modal>
-  );
-}
-
-export function AddClubButton({ schoolId }: { schoolId: string }) {
-  const { state, run } = useDemoSession();
-  return (
-    <Modal title="Add a student club" description="Record the club and its teacher only, never its student members." trigger={<Button size="sm" variant="secondary">Add club</Button>}>
-      {(close) => (
-        <ActionForm submitLabel="Add club" onDone={close} onSubmit={(v) => run("addClub", { schoolId, name: v.text("name"), championId: v.text("championId"), meetingDay: v.text("day") })}>
-          <Field label="Club name"><Input name="name" /></Field>
-          <Field label="Teacher in charge"><Select name="championId">{schoolStaff(state, schoolId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select></Field>
-          <Field label="Meeting day"><Select name="day">{["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d) => <option key={d}>{d}</option>)}</Select></Field>
-        </ActionForm>
-      )}
-    </Modal>
-  );
-}
+/* ------------------------------------------------------------- indicators */
 
 export function IndicatorsButton({ schoolId }: { schoolId: string }) {
   const { state, run } = useDemoSession();

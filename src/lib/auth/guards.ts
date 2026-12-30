@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionContext, type SessionContext } from "./session";
+import { can, type Capability } from "./permissions";
 import type { InternalRole, SchoolRole } from "@/lib/constants/roles";
 import { isSupabaseConfigured } from "@/lib/env";
 
@@ -57,13 +58,20 @@ export async function requireSchoolAccess(
     session.aal === "aal2" &&
     session.internalRoles.includes("mentor") &&
     session.assignedSchoolIds.includes(schoolId);
-  const memberRole = session.schoolMemberships.find((m) => m.schoolId === schoolId);
+  const isMember = session.schoolMemberships.some(
+    (m) => m.schoolId === schoolId && (!allowedSchoolRoles || allowedSchoolRoles.includes(m.role)),
+  );
 
-  if (isInternalOversight || isAssignedMentor) {
-    return { session, permitted: true };
-  }
-  if (memberRole && (!allowedSchoolRoles || allowedSchoolRoles.includes(memberRole.role))) {
-    return { session, permitted: true };
-  }
-  return { session, permitted: false };
+  return { session, permitted: isInternalOversight || isAssignedMentor || isMember };
+}
+
+/**
+ * Whether the signed-in person holds a capability. Merapath roles count only after two-step sign-in,
+ * and a school role counts only for its own school.
+ */
+export function sessionCan(session: SessionContext, capability: Capability, schoolId?: string): boolean {
+  return (
+    (session.aal === "aal2" && session.internalRoles.some((r) => can(r, capability))) ||
+    session.schoolMemberships.some((m) => m.schoolId === schoolId && can(m.role, capability))
+  );
 }

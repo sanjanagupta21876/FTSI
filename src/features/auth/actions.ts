@@ -130,8 +130,7 @@ export async function updateMyProfileAction(
   }
 
   // Calls protected RPC function (Blueprint Section 2.2 rule 2 & 3)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase as any).rpc("rpc_update_my_profile", {
+  const { error } = await supabase.rpc("rpc_update_my_profile", {
     p_full_name: parsed.data.fullName,
     p_phone: parsed.data.phone || null,
     p_digest_enabled: parsed.data.digestEnabled,

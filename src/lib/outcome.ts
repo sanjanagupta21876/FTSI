@@ -1,2 +1,13 @@
 /** What a command or server action reports back to the screen. */
 export type Outcome = { ok: boolean; message: string };
+
+/** Demo commands answer at once. Server actions answer later. Screens accept both. */
+export type Reply = Outcome | Promise<Outcome>;
+
+const LOST: Outcome = { ok: false, message: "We could not reach the server, so this may not be saved. Check your connection, refresh the page and try again." };
+
+/** Hand the outcome to `done`: at once for demo commands, later for server actions. */
+export function settle(reply: Reply, done: (outcome: Outcome) => void): void {
+  if (reply instanceof Promise) void reply.catch(() => LOST).then(done);
+  else done(reply);
+}

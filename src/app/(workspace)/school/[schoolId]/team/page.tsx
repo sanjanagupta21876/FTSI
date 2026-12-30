@@ -1,23 +1,24 @@
 import { SchoolTeam } from "@/components/demo/school-team";
-import { isDemoMode } from "@/lib/env";
-import { PhaseModulePage } from "@/components/shared/phase-module-page";
+import { NoPermissionState } from "@/components/shared/states";
+import { addClassAction, removeClassAction, saveClubAction, setPillarLeadAction } from "@/features/team/actions";
+import { TeamPage } from "@/features/team/components/team-page";
+import { getSchoolTeam } from "@/features/team/queries";
+import { requireSchoolAccess, sessionCan } from "@/lib/auth/guards";
+import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 
 export default async function SchoolTeamPage({ params }: { params: Promise<{ schoolId: string }> }) {
   const { schoolId } = await params;
   if (isDemoMode()) return <SchoolTeam schoolId={schoolId} />;
+  // The layout explains a missing connection.
+  if (!isSupabaseConfigured()) return null;
+  const { session, permitted } = await requireSchoolAccess(schoolId, ["principal", "coordinator"]);
+  const found = session && permitted ? await getSchoolTeam(schoolId) : null;
+  if (!session || !found) return <NoPermissionState backHref={`/school/${schoolId}`} backLabel="Back to school" />;
   return (
-    <PhaseModulePage
-      title="Team and classes"
-      description="Manage school staff roles, pillar leads, class sections and student club chapters."
-      screenId="C02"
-      phase="Phase 2 — School operations"
-      breadcrumbs={[{ label: "School", href: `/school/${schoolId}` }, { label: "Team & classes" }]}
-      backHref={`/school/${schoolId}`}
-      details={[
-        "Database trigger enforces a maximum of 2 pillars led per person per session [E, T7].",
-        "One active Principal and one active Coordinator per school.",
-        "Club chapters store teacher champions only — no student leads or names.",
-      ]}
+    <TeamPage
+      team={found.team}
+      canEdit={["onboarding", "active"].includes(found.status) && sessionCan(session, "team.manage", schoolId)}
+      actions={{ addClass: addClassAction, removeClass: removeClassAction, setPillarLead: setPillarLeadAction, saveClub: saveClubAction }}
     />
   );
 }

@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/shared/app-shell";
 import { ConfigBanner } from "@/components/shared/banners";
+import { NoticeHost } from "@/components/shared/kit";
 import { NoPermissionState } from "@/components/shared/states";
 import { DemoShell } from "@/components/demo/shell";
 import { requireSchoolAccess } from "@/lib/auth/guards";
@@ -76,6 +77,7 @@ export default async function SchoolLayout({
       workspaces={session.workspaces}
     >
       {children}
+      <NoticeHost />
     </AppShell>
   );
 }

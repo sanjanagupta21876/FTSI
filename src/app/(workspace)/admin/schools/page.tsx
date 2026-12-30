@@ -1,22 +1,14 @@
 import { AdminSchools } from "@/components/demo/admin-schools";
-import { PhaseModulePage } from "@/components/shared/phase-module-page";
+import { createSchoolAction } from "@/features/schools/actions";
+import { SchoolsPage } from "@/features/schools/components/schools-page";
+import { listSchools, schoolPermissions } from "@/features/schools/queries";
+import { requireInternalRole } from "@/lib/auth/guards";
 import { isDemoMode } from "@/lib/env";
 
-export default function AdminSchoolsPage() {
+export default async function AdminSchoolsPage() {
   if (isDemoMode()) return <AdminSchools />;
-  return (
-    <PhaseModulePage
-      title="Schools"
-      description="Search, filter and register participating FTSI schools."
-      screenId="A02"
-      phase="Phase 2 — School operations"
-      breadcrumbs={[{ label: "Overview", href: "/admin" }, { label: "Schools" }]}
-      backHref="/admin"
-      details={[
-        "Create schools via idempotent rpc_create_school() with automatic onboarding checklist seeding.",
-        "Search and filter by lifecycle stage, board, city and state.",
-        "Strict Ops and Admin write checks enforced server-side and in PostgreSQL.",
-      ]}
-    />
-  );
+  const { session, permitted } = await requireInternalRole(["admin", "programme", "ops"]);
+  // The layout explains missing access, two-step sign-in or a missing connection.
+  if (!session || !permitted) return null;
+  return <SchoolsPage schools={await listSchools()} createSchool={schoolPermissions(session).create ? createSchoolAction : undefined} />;
 }

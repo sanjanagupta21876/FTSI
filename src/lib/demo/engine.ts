@@ -1,3 +1,5 @@
+import { MANUAL_ONBOARDING } from "@/features/schools/types";
+import { MEETING_DAYS } from "@/features/team/types";
 import { can, type Capability } from "@/lib/auth/permissions";
 import { PILLARS, getSuggestedPillarLevel } from "@/lib/constants/pillars";
 import type { Outcome } from "@/lib/outcome";
@@ -92,6 +94,15 @@ class Context {
     return school;
   }
 
+  /** Team and classes can change while the school is being set up or active, never while it is paused. */
+  team(schoolId: string, orDuringSetup?: Capability): DemoSchool {
+    const byTeam = can(this.role, "team.manage");
+    const school = this.school(byTeam || !orDuringSetup ? "team.manage" : orDuringSetup, schoolId, { anyStatus: true });
+    if (school.status === "paused") fail("This school is paused. Reactivate it before making changes.");
+    if (school.status !== "onboarding" && (school.status !== "active" || !byTeam)) fail("This school cannot be changed now.");
+    return school;
+  }
+
   log(schoolId: string | null, action: string, entity: string, summary: string): void {
     this.state.auditLog.unshift({ id: this.id("log"), at: this.now, actorName: this.actor, schoolId, action, entity, summary });
   }
@@ -121,9 +132,6 @@ class Context {
 function find<T extends { id: string }>(rows: T[], id: string, label: string): T {
   return rows.find((r) => r.id === id) ?? fail(`${label} not found.`);
 }
-
-/** Setup items the system can verify for itself are never ticked by hand. */
-export const MANUAL_ONBOARDING = new Set(["agreement_signed", "launch_date_set", "policy_acknowledged"]);
 
 function syncOnboarding(ctx: Context, schoolId: string): void {
   const { state } = ctx;
@@ -320,7 +328,7 @@ export const commands = {
   },
 
   addClassSection(ctx: Context, input: { schoolId: string; grade: number; section: string; girls: number; boys: number }) {
-    const school = ctx.school(can(ctx.role, "team.manage") ? "team.manage" : "school.onboard", input.schoolId, { anyStatus: true });
+    const school = ctx.team(input.schoolId, "school.onboard");
     if (!Number.isInteger(input.grade) || input.grade < 1 || input.grade > 12) fail("Grade must be between 1 and 12.");
     const section = input.section.trim().toUpperCase();
     if (!/^[A-Z]$/.test(section)) fail("Section must be a single letter.");
@@ -337,7 +345,7 @@ export const commands = {
   },
 
   removeClassSection(ctx: Context, input: { schoolId: string; id: string }) {
-    const school = ctx.school(can(ctx.role, "team.manage") ? "team.manage" : "school.onboard", input.schoolId, { anyStatus: true });
+    const school = ctx.team(input.schoolId, "school.onboard");
     const row = find(school.classSections, input.id, "Class section");
     const name = `${row.grade}${row.section}`;
     if (ctx.state.activities.some((a) => a.schoolId === school.id && a.sectionsCovered.includes(name)))
@@ -350,7 +358,7 @@ export const commands = {
   },
 
   setPillarLead(ctx: Context, input: { schoolId: string; pillarNumber: number; userId: string | null }) {
-    const school = ctx.school("team.manage", input.schoolId, { anyStatus: true });
+    const school = ctx.team(input.schoolId);
     const pillar = PILLARS.find((p) => p.number === input.pillarNumber) ?? fail("Pillar not found.");
     const rest = school.pillarLeads.filter((l) => l.pillarNumber !== pillar.number);
     if (input.userId) {
@@ -364,15 +372,15 @@ export const commands = {
     return input.userId ? "Pillar lead saved." : "Pillar lead removed.";
   },
 
-  addClub(ctx: Context, input: { schoolId: string; name: string; championId: string; meetingDay: string }) {
-    const school = ctx.school("team.manage", input.schoolId);
-    if (!["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].includes(input.meetingDay)) fail("Choose a meeting day.");
-    school.clubChapters.push({
-      id: ctx.id("cl"), schoolId: school.id, name: text(input.name, "Club name", 3, 80),
-      teacherChampionId: ctx.owner(school.id, input.championId), meetingDay: input.meetingDay,
-    });
-    ctx.log(school.id, "club.added", "club_chapters", `${input.name.trim()} added.`);
-    return "Club added.";
+  /** A null id adds a club. */
+  saveClub(ctx: Context, input: { schoolId: string; id: string | null; name: string; championId: string; meetingDay: string }) {
+    const school = ctx.team(input.schoolId);
+    if (!MEETING_DAYS.some((d) => d === input.meetingDay)) fail("Choose a meeting day.");
+    const details = { name: text(input.name, "Club name", 3, 80), teacherChampionId: ctx.owner(school.id, input.championId), meetingDay: input.meetingDay };
+    if (input.id) Object.assign(find(school.clubChapters, input.id, "Club"), details);
+    else school.clubChapters.push({ id: ctx.id("cl"), schoolId: school.id, ...details });
+    ctx.log(school.id, input.id ? "club.updated" : "club.added", "club_chapters", `${details.name} ${input.id ? "updated" : "added"}.`);
+    return input.id ? "Club saved." : "Club added.";
   },
 
   /* --------------------------------------------- people and mentors */

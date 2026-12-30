@@ -1,21 +1,21 @@
 import { AdminMentors } from "@/components/demo/admin-schools";
-import { PhaseModulePage } from "@/components/shared/phase-module-page";
+import { decideMentorAction, proposeMentorAction } from "@/features/mentors/actions";
+import { MentorsPage } from "@/features/mentors/components/mentors-page";
+import { getMentorBoard } from "@/features/mentors/queries";
+import { requireInternalRole, sessionCan } from "@/lib/auth/guards";
+import { todayInIndia } from "@/lib/dates";
 import { isDemoMode } from "@/lib/env";
 
-export default function AdminMentorsPage() {
+export default async function AdminMentorsPage() {
   if (isDemoMode()) return <AdminMentors />;
+  const { session, permitted } = await requireInternalRole(["admin", "programme", "ops"]);
+  if (!session || !permitted) return null;
   return (
-    <PhaseModulePage
-      title="Mentor allocation"
-      description="Review mentor load, propose assignments, approve transfers and record handovers."
-      screenId="A04"
-      phase="Phase 2 — School operations"
-      breadcrumbs={[{ label: "Overview", href: "/admin" }, { label: "Mentor allocation" }]}
-      backHref="/admin"
-      details={[
-        "Operations proposes mentor assignments; Programme Director approves or ends them.",
-        "Unique index enforces one active mentor per school at any time.",
-      ]}
+    <MentorsPage
+      board={await getMentorBoard()}
+      may={{ propose: sessionCan(session, "mentor.propose"), decide: sessionCan(session, "mentor.decide") }}
+      today={todayInIndia()}
+      actions={{ proposeMentor: proposeMentorAction, decideMentor: decideMentorAction }}
     />
   );
 }

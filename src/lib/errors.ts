@@ -48,6 +48,13 @@ export function fail(
   };
 }
 
+/** Result of a save. It fits both `ActionResult` and the `Outcome` that screens show. */
+export type SaveResult = (ActionSuccess<null> & { message: string }) | ActionFailure;
+
+export function saved(message: string): SaveResult {
+  return { ok: true, data: null, message };
+}
+
 export function mapPgError(error: { code?: string; message?: string }): ActionFailure {
   const ref = `ERR-${Date.now().toString(36).toUpperCase()}`;
   const raw = error.message ?? "";
@@ -63,12 +70,18 @@ export function mapPgError(error: { code?: string; message?: string }): ActionFa
   if (raw.startsWith("NOT_FOUND:") || error.code === "P0002") {
     return fail("NOT_FOUND", "The requested record could not be found.", { reference: ref });
   }
-  if (raw.startsWith("RULE_BLOCKED:") || error.code === "23514") {
-    return fail(
-      "RULE_BLOCKED",
-      raw.replace(/^RULE_BLOCKED:\s*/, "") || "This action is blocked by a programme rule.",
-      { reference: ref },
-    );
+  // Messages with a prefix were written for people. Anything else is database wording.
+  if (raw.startsWith("VALIDATION:")) {
+    return fail("VALIDATION", raw.replace(/^VALIDATION:\s*/, ""), { reference: ref });
+  }
+  if (raw.startsWith("CONFLICT:")) {
+    return fail("CONFLICT", raw.replace(/^CONFLICT:\s*/, ""), { reference: ref });
+  }
+  if (raw.startsWith("RULE_BLOCKED:")) {
+    return fail("RULE_BLOCKED", raw.replace(/^RULE_BLOCKED:\s*/, ""), { reference: ref });
+  }
+  if (error.code === "23514") {
+    return fail("RULE_BLOCKED", "This action is blocked by a programme rule.", { reference: ref });
   }
   if (error.code === "23505") {
     return fail("CONFLICT", "A matching record already exists.", { reference: ref });
