@@ -143,7 +143,7 @@ export const SCHOOLS: DemoSchool[] = [
     }),
     leads: { 1: "u-h-lead", 3: "u-h-lead", 2: "u-h-lead-2", 4: "u-h-lead-2", 5: "u-h-coord", 6: "u-h-coord" },
     clubs: [
-      ["Horizon Student Innovation Council", "u-h-lead", "Wednesday"],
+      ["Horizon School Innovation Council", "u-h-lead", "Wednesday"],
       ["Cyber-Safety Ambassadors", "u-h-teacher", "Friday"],
     ],
   }),

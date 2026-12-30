@@ -10,7 +10,7 @@ import type { DemoSession, DemoState, DemoUser } from "./types";
  * Demo Mode data lives only in this browser. Nothing here imports Supabase or calls a server, so
  * demonstration records cannot reach a real programme database.
  */
-export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v2";
+export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v3";
 
 const INITIAL = createInitialDemoState();
 let current: DemoState = INITIAL;

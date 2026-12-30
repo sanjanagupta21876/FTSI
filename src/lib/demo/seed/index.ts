@@ -145,21 +145,21 @@ export function createInitialDemoState(): DemoState {
     evidenceItems: [
       ...evidence("h", "sch-horizon", MEERA, [
         [1, "2026-04-20"], [2, "2026-07-15"], [3, "2026-08-10"], [5, "2026-04-28"], [6, "2026-08-07"], [7, "2026-09-05"],
-        [8, "2026-10-30"], [9, "2026-06-25"], [10, "2026-09-12"], [11, "2026-10-12"], [12, "2026-06-15"], [15, "2026-09-04"],
-        [16, "2026-12-11"], [18, "2026-06-10"], [19, "2026-08-21"], [22, "2026-04-30"], [23, "2026-10-05"], [25, "2026-11-28"],
-        [26, "2026-04-22"], [27, "2026-04-22"],
-        [13, "2026-12-04", "added"],
-        [14, "2026-12-18", "returned", "Use project codes only and remove the contact column before sharing the register link."],
+        [8, "2026-10-30"], [9, "2026-06-25"], [10, "2026-10-12"], [11, "2026-06-15"], [14, "2026-09-04"],
+        [15, "2026-12-11"], [17, "2026-06-10"], [18, "2026-08-21"], [21, "2026-04-30"], [22, "2026-10-05"], [24, "2026-11-28"],
+        [25, "2026-04-22"], [26, "2026-04-22"],
+        [12, "2026-12-04", "added"],
+        [13, "2026-12-18", "returned", "Use project codes only and remove the contact column before sharing the register link."],
       ]),
       ...evidence("s", "sch-saraswati", ROHAN, [
-        [1, "2026-05-10"], [5, "2026-05-12"], [6, "2026-09-18"], [9, "2026-07-20"], [12, "2026-08-01"], [18, "2026-08-28"],
-        [22, "2026-05-08"], [23, "2026-10-01"], [26, "2026-04-28"], [27, "2026-04-28"], [3, "2026-10-29"],
-        [2, "2026-12-15", "added"], [11, "2026-12-23", "added"],
+        [1, "2026-05-10"], [5, "2026-05-12"], [6, "2026-09-18"], [9, "2026-07-20"], [11, "2026-08-01"], [17, "2026-08-28"],
+        [21, "2026-05-08"], [22, "2026-10-01"], [25, "2026-04-28"], [26, "2026-04-28"], [3, "2026-10-29"],
+        [2, "2026-12-15", "added"], [10, "2026-12-23", "added"],
         [7, "2026-11-30", "returned", "The record needs the session date and total parent attendance."],
       ]),
       ...evidence("n", "sch-northstar", MEERA, [
-        [1, "2026-09-12"], [5, "2026-06-20"], [22, "2026-06-20"], [26, "2026-05-08"], [27, "2026-05-08"],
-        [12, "2026-12-12", "added"],
+        [1, "2026-09-12"], [5, "2026-06-20"], [21, "2026-06-20"], [25, "2026-05-08"], [26, "2026-05-08"],
+        [11, "2026-12-12", "added"],
         [6, "2026-08-05", "returned", "Please add the number of quiz respondents for each section."],
       ]),
     ],
@@ -245,6 +245,7 @@ export function createInitialDemoState(): DemoState {
     status: DemoScorecard["status"],
     people: { coordinator: string; principal: string; mentor: string },
     dates: { prepared?: string; signed?: string; released?: string },
+    /** Improved, behind, help needed, next step. */
     answers: [string, string, string, string] | null,
   ): DemoScorecard => {
     return {
@@ -253,7 +254,7 @@ export function createInitialDemoState(): DemoState {
       period,
       version: 1,
       status,
-      answers: answers ? { q1: answers[0], q2: answers[1], q3: answers[2], q4: answers[3] } : {},
+      answers: answers ? { q1: answers[0], q2: answers[1], q3: answers[3], q4: answers[2] } : {},
       ...(dates.prepared
         ? {
             preparedByName: people.coordinator,
