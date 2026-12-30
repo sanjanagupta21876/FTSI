@@ -18,7 +18,7 @@ import {
   reportDaysLate, schoolAudit, schoolWorkload,
 } from "@/lib/demo/selectors";
 import type { DemoState } from "@/lib/demo/types";
-import { BandLabel, Bar, BarList, Due, Muted, Section, StatRow, score } from "./kit";
+import { BandLabel, Bar, BarList, Due, Muted, Section, StatRow, score } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 const mean = (values: Array<number | null>) => {

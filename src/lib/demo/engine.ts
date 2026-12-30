@@ -1,5 +1,6 @@
 import { can, type Capability } from "@/lib/auth/permissions";
 import { PILLARS, getSuggestedPillarLevel } from "@/lib/constants/pillars";
+import type { Outcome } from "@/lib/outcome";
 import { ROLE_META, isInternalRole, type AppRole, type SchoolRole } from "@/lib/constants/roles";
 import { addWorkingDays, formatDisplayDate, formatPlainDate, parsePlainDate } from "@/lib/dates";
 import { findPersonalContact, isSafeEvidenceUrl } from "@/lib/privacy";
@@ -1137,7 +1138,7 @@ export const commands = {
 
 export type CommandName = keyof typeof commands;
 export type CommandInput<K extends CommandName> = Parameters<(typeof commands)[K]>[1];
-export type Outcome = { ok: boolean; message: string };
+export type { Outcome } from "@/lib/outcome";
 
 /** Run one command against a private copy. A refused command leaves the original state untouched. */
 export function execute<K extends CommandName>(state: DemoState, name: K, input: CommandInput<K>): { state: DemoState; outcome: Outcome } {

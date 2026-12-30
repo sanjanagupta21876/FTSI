@@ -15,7 +15,7 @@ import { can } from "@/lib/auth/permissions";
 import { ALL_ROLES, ROLE_META, SCHOOL_ROLES, isInternalRole, type AppRole } from "@/lib/constants/roles";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/dates";
 import { QUARTER_LABELS } from "@/lib/programme-year";
-import { ActionForm, Field, Muted, ReasonButton, Section, announce, score } from "./kit";
+import { ActionForm, Field, Muted, ReasonButton, Section, announce, score } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 function InvitePerson() {

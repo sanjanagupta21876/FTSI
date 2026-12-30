@@ -16,7 +16,7 @@ import { DEMO_TODAY } from "@/lib/demo/clock";
 import { addDays } from "@/lib/demo/engine";
 import { schoolStaff } from "@/lib/demo/selectors";
 import type { DemoActionItem } from "@/lib/demo/types";
-import { ActionForm, Due, Facts, Field, Muted, ReasonButton, Section, announce } from "./kit";
+import { ActionForm, Due, Facts, Field, Muted, ReasonButton, Section, announce } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 const SOURCES = { audit: "Readiness audit", check_in: "Weekly check-in", visit: "Monthly visit", scorecard: "Scorecard", manual: "Added directly" } as const;

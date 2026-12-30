@@ -9,7 +9,7 @@ import { formatDisplayDate } from "@/lib/dates";
 import { DEMO_TODAY } from "@/lib/demo/clock";
 import { homePath, listPersonas, personaId } from "@/lib/demo/selectors";
 import { useDemo } from "@/lib/demo/store";
-import { announce } from "./kit";
+import { announce } from "@/components/shared/kit";
 
 /** Always visible in Demo Mode, so sample data is never mistaken for a real school. */
 export function DemoBanner() {

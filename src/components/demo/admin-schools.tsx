@@ -21,7 +21,7 @@ import { DEMO_TODAY } from "@/lib/demo/clock";
 import { MANUAL_ONBOARDING } from "@/lib/demo/engine";
 import { activeMentorId, currentProgress, currentStageName, schoolMember } from "@/lib/demo/selectors";
 import type { DemoSchool } from "@/lib/demo/types";
-import { ActionForm, BarList, Facts, Field, Muted, ReasonButton, Section, announce, score } from "./kit";
+import { ActionForm, BarList, Facts, Field, Muted, ReasonButton, Section, announce, score } from "@/components/shared/kit";
 import { ClassSections } from "./school-team";
 import { useDemoSession } from "./shell";
 

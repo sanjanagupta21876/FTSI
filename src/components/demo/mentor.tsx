@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/states";
+import { PillarMark } from "@/components/shared/pillar-mark";
 import { StatusLabel } from "@/components/shared/status-label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,8 @@ import { DEMO_TODAY } from "@/lib/demo/clock";
 import { addDays } from "@/lib/demo/engine";
 import { behindPillars, currentProgress, currentStageName, recommendations, schoolAudit, schoolWorkload, supportNeed, visibleSchools } from "@/lib/demo/selectors";
 import { levelTotal } from "./dashboards";
-import { ActionForm, BandLabel, BarList, Due, Field, Muted, Section, StatRow, score } from "./kit";
-import { EvidenceDecision, EvidenceSource, PillarTag, ReportDecision, ReportFacts } from "./reviews";
+import { ActionForm, BandLabel, BarList, Due, Field, Muted, Section, StatRow, score } from "@/components/shared/kit";
+import { EvidenceDecision, EvidenceSource, ReportDecision, ReportFacts } from "./reviews";
 import { ActionTable, CheckInList, RecoveryList, VisitList } from "./school-actions";
 import { useDemoSession } from "./shell";
 
@@ -109,7 +110,7 @@ export function MentorReviews() {
               <div className="space-y-5">
                 {reports.map((a) => (
                   <Section key={a.id} title={a.title} description={`${name(a.schoolId)}, submitted by ${state.users.find((u) => u.id === a.teacherId)?.fullName}`} action={<ReportDecision activity={a} />}>
-                    <div className="mb-4"><PillarTag number={a.pillarNumber} /><p className="mt-1 text-sm text-ink"><span className="text-ink-muted">Expected outcome: </span>{a.expectedOutcome}</p></div>
+                    <div className="mb-4"><PillarMark number={a.pillarNumber} /><p className="mt-1 text-sm text-ink"><span className="text-ink-muted">Expected outcome: </span>{a.expectedOutcome}</p></div>
                     <ReportFacts activity={a} />
                   </Section>
                 ))}
@@ -122,7 +123,7 @@ export function MentorReviews() {
               <div className="space-y-5">
                 {evidence.map((e) => (
                   <Section key={e.id} title={e.title} description={name(e.schoolId)} action={<EvidenceDecision item={e} />}>
-                    <PillarTag number={state.evidenceRequirements.find((r) => r.id === e.requirementId)?.pillarNumber ?? null} />
+                    <PillarMark number={state.evidenceRequirements.find((r) => r.id === e.requirementId)?.pillarNumber ?? null} />
                     <EvidenceSource item={e} />
                   </Section>
                 ))}

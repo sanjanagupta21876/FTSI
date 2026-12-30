@@ -17,7 +17,7 @@ import { ACTIVITY_CHECKS } from "@/lib/demo/seed/reference";
 import { ACTIVITY_TYPES, CURRENT_QUARTER, approvedPlan, schoolStaff } from "@/lib/demo/selectors";
 import type { DemoActivity, DemoAnnualPlan, DemoAudit, DemoBlockedDate, DemoEvidenceItem, DemoSchool } from "@/lib/demo/types";
 import { QUARTER_LABELS } from "@/lib/programme-year";
-import { ActionForm, Field, Section } from "./kit";
+import { ActionForm, Field, Section } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 const PRIVACY = "Do not enter student names, contact details or incident details.";

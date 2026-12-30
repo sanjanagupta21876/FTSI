@@ -9,9 +9,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/input";
-import type { Outcome } from "@/lib/demo/engine";
+import type { Outcome } from "@/lib/outcome";
 import type { ProgressBand } from "@/features/scorecards/pillar-progress";
 import { formatDisplayDate } from "@/lib/dates";
+import { clearDraft, fillForm, readDraft, saveDraft } from "@/lib/form-draft";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------- notices */
@@ -34,7 +35,8 @@ export function announce(outcome: Outcome): Outcome {
   return outcome;
 }
 
-export function NoticeHost() {
+/** `note` is shown under every success message, for example to say that the data is a demonstration. */
+export function NoticeHost({ note }: { note?: string }) {
   const current = React.useSyncExternalStore(
     (l) => {
       listeners.add(l);
@@ -44,7 +46,7 @@ export function NoticeHost() {
     () => null,
   );
   return (
-    <div aria-live="polite" className="no-print pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex justify-center lg:right-auto lg:left-3 lg:w-[14.5rem]">
+    <div aria-live="polite" className="no-print pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex justify-center lg:bottom-6">
       {current && (
         <div key={current.id} className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-lg border border-border bg-surface px-4 py-3 text-sm shadow-lg">
           {current.ok ? (
@@ -54,7 +56,7 @@ export function NoticeHost() {
           )}
           <div className="min-w-0">
             <p className="text-ink">{current.message}</p>
-            {current.ok && <p className="mt-0.5 text-xs text-ink-muted">Demo data, saved in this browser only.</p>}
+            {current.ok && note && <p className="mt-0.5 text-xs text-ink-muted">{note}</p>}
           </div>
           <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)} className="rounded p-0.5 text-ink-subtle hover:text-ink">
             <X className="h-4 w-4" aria-hidden />
@@ -104,6 +106,9 @@ export function ActionForm({
   submitLabel,
   submitVariant = "default",
   extra,
+  draftKey,
+  footer,
+  onEnter,
   children,
 }: {
   onSubmit: (values: Values, intent: string) => Outcome;
@@ -112,13 +117,31 @@ export function ActionForm({
   submitVariant?: ButtonProps["variant"];
   /** Additional buttons. A submit button's value arrives as `intent`. */
   extra?: React.ReactNode;
+  /** Keep unsent entries in this browser tab, so going back or refreshing does not lose them. */
+  draftKey?: string;
+  /** Replaces the default buttons. */
+  footer?: React.ReactNode;
+  /** Handle Enter in a single-line field instead of submitting. */
+  onEnter?: () => void;
   children?: React.ReactNode;
 }) {
   const [error, setError] = React.useState<string | null>(null);
+  const form = React.useRef<HTMLFormElement>(null);
+  React.useEffect(() => {
+    const draft = draftKey && readDraft(draftKey);
+    if (draft && form.current) fillForm(form.current, draft);
+  }, [draftKey]);
   return (
     <form
+      ref={form}
       noValidate
       className="space-y-4"
+      onChange={(event) => draftKey && saveDraft(draftKey, new FormData(event.currentTarget))}
+      onKeyDown={(event) => {
+        if (!onEnter || event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+        event.preventDefault();
+        onEnter();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         const submitter = (event.nativeEvent as SubmitEvent).submitter;
@@ -126,6 +149,7 @@ export function ActionForm({
         const outcome = onSubmit(new Values(new FormData(event.currentTarget)), intent);
         setError(outcome.ok ? null : outcome.message);
         if (outcome.ok) {
+          if (draftKey) clearDraft(draftKey);
           announce(outcome);
           onDone?.();
         }
@@ -138,12 +162,14 @@ export function ActionForm({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
-        {extra}
-        <Button type="submit" variant={submitVariant} value="submit">
-          {submitLabel}
-        </Button>
-      </div>
+      {footer ?? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {extra}
+          <Button type="submit" variant={submitVariant} value="submit">
+            {submitLabel}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
@@ -184,14 +210,14 @@ export function ReasonButton({
 export function Section({ title, description, action, flush, children }: { title: string; description?: string; action?: React.ReactNode; flush?: boolean; children: React.ReactNode }) {
   return (
     <Card className="min-w-0">
-      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5">
+      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 border-0 px-4 pb-0 pt-4 sm:px-5">
         <div className="min-w-0">
           <CardTitle>{title}</CardTitle>
           {description && <CardDescription className="mt-0.5 text-xs">{description}</CardDescription>}
         </div>
         {action}
       </CardHeader>
-      <CardContent className={flush ? "p-0" : "p-4 sm:p-5"}>{children}</CardContent>
+      <CardContent className={flush ? "p-0 pt-3" : "p-4 pt-3 sm:p-5 sm:pt-3"}>{children}</CardContent>
     </Card>
   );
 }

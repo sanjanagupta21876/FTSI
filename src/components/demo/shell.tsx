@@ -12,7 +12,7 @@ import { canAccessSchool, homePath } from "@/lib/demo/selectors";
 import { useDemo } from "@/lib/demo/store";
 import type { DemoSession, DemoState } from "@/lib/demo/types";
 import { getInternalNavItems, getMentorNavItems, getSchoolNavItems } from "@/lib/navigation";
-import { NoticeHost, PageSkeleton } from "./kit";
+import { NoticeHost, PageSkeleton } from "@/components/shared/kit";
 
 /** Same decision for every demo route, including addresses typed by hand. */
 export function demoRouteAccess(state: DemoState, session: DemoSession, pathname: string): boolean {
@@ -88,7 +88,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
           message={`${ROLE_META[session.role].label} accounts cannot open this page, or this school is outside your access.`}
         />
       )}
-      <NoticeHost />
+      <NoticeHost note="Demo data, saved in this browser only." />
     </AppShell>
   );
 }

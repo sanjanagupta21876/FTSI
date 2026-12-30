@@ -10,7 +10,7 @@ import { PILLARS } from "@/lib/constants/pillars";
 import { ROLE_META } from "@/lib/constants/roles";
 import { activeMentorId } from "@/lib/demo/selectors";
 import type { DemoSchool } from "@/lib/demo/types";
-import { ActionForm, Field, Section, announce } from "./kit";
+import { ActionForm, Field, Section, announce } from "@/components/shared/kit";
 import { AddClubButton, PillarLeadButton } from "./school-forms";
 import { useDemoSession } from "./shell";
 

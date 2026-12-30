@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
 import { NoPermissionState } from "@/components/shared/states";
+import { PillarMark } from "@/components/shared/pillar-mark";
 import { StatusLabel } from "@/components/shared/status-label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,8 +20,8 @@ import { SCORECARD_QUESTIONS } from "@/lib/demo/seed/reference";
 import type { DemoActivity } from "@/lib/demo/types";
 import { QUARTERS, QUARTER_LABELS, isQuarter } from "@/lib/programme-year";
 import { levelTotal } from "./dashboards";
-import { ActionForm, BandLabel, Bar, BarList, Due, Facts, Field, Muted, ReasonButton, Section, StatRow, announce, score } from "./kit";
-import { EvidenceDecision, EvidenceSource, PillarTag, ReportDecision, ReportFacts } from "./reviews";
+import { ActionForm, BandLabel, Bar, BarList, Due, Facts, Field, Muted, ReasonButton, Section, StatRow, announce, score } from "@/components/shared/kit";
+import { EvidenceDecision, EvidenceSource, ReportDecision, ReportFacts } from "./reviews";
 import { AddAction } from "./school-actions";
 import { AuditPillarForm, AuditSummaryForm, BlockDatesButton, EvidenceButton, IndicatorsButton, LabWeekButton, LevelButton, PlanForm, ReportButton, StartAuditButton, UpdateButton } from "./school-forms";
 import { useDemoSession } from "./shell";
@@ -236,7 +237,7 @@ export function SchoolEvidence({ schoolId }: P) {
           {state.evidenceRequirements.map((r) => {
             const items = state.evidenceItems.filter((e) => e.schoolId === schoolId && e.requirementId === r.id);
             const item = items.find((e) => e.status === "accepted") ?? items[0];
-            return <tr key={r.id}><Td><p className="font-medium text-ink">{r.label}</p><PillarTag number={r.pillarNumber} />{item?.reviewNote && <p className="text-xs text-ink">Mentor: {item.reviewNote}</p>}</Td><Td>{item && <EvidenceSource item={item} />}</Td><Td><StatusLabel status={item?.status ?? "missing"} /></Td><Td right>{item?.status === "added" && can(session.role, "evidence.review") && <EvidenceDecision item={item} />}{canAdd(r.pillarNumber) && (!item || item.status === "returned") && <EvidenceButton schoolId={schoolId} requirementId={r.id} existing={item} />}</Td></tr>;
+            return <tr key={r.id}><Td><p className="font-medium text-ink">{r.label}</p><PillarMark number={r.pillarNumber} />{item?.reviewNote && <p className="text-xs text-ink">Mentor: {item.reviewNote}</p>}</Td><Td>{item && <EvidenceSource item={item} />}</Td><Td><StatusLabel status={item?.status ?? "missing"} /></Td><Td right>{item?.status === "added" && can(session.role, "evidence.review") && <EvidenceDecision item={item} />}{canAdd(r.pillarNumber) && (!item || item.status === "returned") && <EvidenceButton schoolId={schoolId} requirementId={r.id} existing={item} />}</Td></tr>;
           })}
         </Table>
       </Section>

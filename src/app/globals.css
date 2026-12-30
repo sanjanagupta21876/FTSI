@@ -6,14 +6,17 @@
  * ============================================================================= */
 
 @theme inline {
-  --color-primary: #1f4e8c;
-  --color-primary-hover: #183d6e;
-  --color-primary-soft: #eef3fa;
+  --color-primary: #12306b;
+  --color-primary-hover: #0d2450;
+  --color-primary-soft: #edf1f9;
   --color-primary-foreground: #ffffff;
+
+  /* Decoration only. Too light for small text on white. */
+  --color-accent: #e87800;
 
   --color-ink: #17212b;
   --color-ink-muted: #52606d;
-  --color-ink-subtle: #6e7c89;
+  --color-ink-subtle: #5f6c79;
 
   --color-surface: #ffffff;
   --color-surface-subtle: #f5f7fa;
@@ -22,7 +25,7 @@
   --color-border: #dce2ea;
   --color-border-strong: #c5ced9;
 
-  --color-success: #1b7f4b;
+  --color-success: #18754a;
   --color-success-soft: #eaf5ef;
   --color-attention: #9a5b00;
   --color-attention-soft: #fdf4e7;
@@ -37,8 +40,32 @@
   --radius-lg: 10px;
 }
 
+/* Type scale: page title 24px, section 16px, body 14px, helper 13px. */
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+}
+
+/* One colour for each pillar, from the FTSI Toolkit. Use for icons, dots and thin lines only. */
+@theme static {
+  --color-pillar-1: #a3238e;
+  --color-pillar-2: #0077ae;
+  --color-pillar-3: #b85c00;
+  --color-pillar-4: #29307d;
+  --color-pillar-5: #00793a;
+  --color-pillar-6: #c50a16;
+}
+
 :root {
   color-scheme: light;
+}
+
+/* Phones use 16px body text. It is easier to read, and browsers do not zoom into form fields. */
+@media (max-width: 639px) {
+  :root {
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.5;
+  }
 }
 
 html,
@@ -52,7 +79,7 @@ body {
 
 /* Clear accessible focus ring for keyboard navigation (WCAG 2.2 AA) */
 :focus-visible {
-  outline: 2px solid #1f4e8c;
+  outline: 2px solid #12306b;
   outline-offset: 2px;
 }
 

@@ -13,7 +13,7 @@ import { formatDisplayDateTime } from "@/lib/dates";
 import { homePath, listPersonas, type Persona } from "@/lib/demo/selectors";
 import { useDemo } from "@/lib/demo/store";
 import { cn } from "@/lib/utils";
-import { ActionForm, Facts, Field, PageSkeleton, Section, announce } from "./kit";
+import { ActionForm, Facts, Field, PageSkeleton, Section, announce } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 /** Demo sign-in. There are no passwords: each account is a fictional person with one role. */
