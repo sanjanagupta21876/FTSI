@@ -59,12 +59,12 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
 
   const [
     schools, sessions, setup, classes, clubs, leads, members, mentors, invitations, blocked, audits, answers, levels, surveys,
-    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions, planSteps, tasks,
+    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions, improvements, planSteps, tasks,
   ] = await Promise.all([
     read("schools", "id"), read("academic_sessions"), read("onboarding_items"), read("class_sections"), read("club_chapters"), read("pillar_leads"),
     read("school_memberships"), read("mentor_assignments"), read("invitations"), read("blocked_dates"), read("audits"), read("audit_answers"), read("audit_levels"), read("survey_totals"),
     read("annual_plans"), read("plan_targets"), read("activities"), read("activity_sections"), read("activity_checks"), read("activity_reports"), read("evidence_items"), read("lab_period_logs"),
-    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"), read("plan_steps"),
+    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"), read("activity_improvements"), read("plan_steps"),
     // One school has a few hundred tasks a year. Pages about all schools need only a mentor's own open ones.
     schoolId ? read("school_tasks") : acting.role === "mentor" ? all(db.from("school_tasks").select("*").eq("owner_id", context.userId).eq("status", "open").order("id")) : [],
   ]);
@@ -214,25 +214,31 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
     activities: live(activities).map((a): ActivityRecord => {
       const report = reportOf.get(a.id);
       return {
-        id: a.id, schoolId: a.school_id, pillarNumber: numberOf(a.pillar_id), linkedPillars: [], type: a.type as ActivityRecord["type"],
+        id: a.id, schoolId: a.school_id, pillarNumber: numberOf(a.pillar_id), linkedPillars: a.linked_pillars, type: a.type as ActivityRecord["type"],
         title: a.title, objective: a.objective, plannedOn: a.planned_on, startTime: a.start_time?.slice(0, 5) ?? "", venue: a.venue ?? "",
-        teacherId: a.teacher_id, supportLevel: a.support_level, stepCode: a.template_id ? stepCode.get(a.template_id) : undefined, stepOccurrence: plain(a.occurrence), capsule: a.capsule_id ? capsuleNumber.get(a.capsule_id) : undefined, expectedOutcome: "",
+        teacherId: a.teacher_id, supportLevel: a.support_level, stepCode: a.template_id ? stepCode.get(a.template_id) : undefined, stepOccurrence: plain(a.occurrence), capsule: a.capsule_id ? capsuleNumber.get(a.capsule_id) : undefined, expectedOutcome: a.expected_outcome,
         sectionsCovered: sectionsOf(a.id).flatMap((s) => className.get(s.class_section_id) ?? []),
-        clashOverrideReason: plain(a.clash_override_reason), status: a.status,
+        clashOverrideReason: plain(a.clash_override_reason),
+        // The report opens on the planned day, also before the daily job has run.
+        status: a.status === "approved" && a.planned_on <= today ? "report_due" : a.status,
         checks: ACTIVITY_CHECKS.map((c) => {
           const row = checksOf(a.id).find((x) => x.key === c.key);
           return { ...c, isDone: row?.is_done ?? false, ...(row?.not_needed_reason ? { notNeededReason: row.not_needed_reason } : {}) };
         }),
         approvedByName: name(a.approved_by), approvedAt: plain(a.approved_at), returnReason: plain(a.return_reason), cancelReason: plain(a.cancel_reason),
-        updates: [],
+        updates: a.updates,
         report: report && {
           id: report.id, activityId: a.id, conductedOn: report.conducted_on, girls: report.girls, boys: report.boys, teachers: report.teachers, guests: report.guests,
           outcomeText: report.outcome_text, whatStudentsLearnt: report.what_students_learnt ?? "", whatToChange: report.what_to_change ?? "", rating: report.rating ?? 0,
-          quizAverage: report.quiz_average === null ? undefined : Number(report.quiz_average), quizRespondents: plain(report.quiz_respondents), dueOn: report.due_on,
+          quizAverage: report.quiz_average === null ? undefined : Number(report.quiz_average), quizRespondents: plain(report.quiz_respondents), photoLinks: report.photo_links, dueOn: report.due_on,
           submittedAt: plain(report.submitted_at), status: report.status, reviewNote: plain(report.review_note), reviewedByName: name(report.reviewed_by), reviewedAt: plain(report.reviewed_at),
         },
       };
     }),
+    improvements: improvements.map((i) => ({
+      id: i.id, schoolId: i.school_id, activityId: i.activity_id, type: i.activity_type as ActivityRecord["type"], stepCode: i.template_id ? stepCode.get(i.template_id) : undefined,
+      text: i.text, proposedSide: i.proposed_side, proposedByName: name(i.proposed_by) ?? "", agreedByName: name(i.agreed_by), agreedAt: plain(i.agreed_at),
+    })),
     evidenceRequirements: requirements.map((r) => ({
       id: r.id, pillarNumber: r.pillar_id ? numberOf(r.pillar_id) : null, key: r.key, label: r.label, requiresLinkForStudentMedia: r.requires_link_for_student_media,
     })),

@@ -1,5 +1,5 @@
 import { addWorkingDays } from "@/lib/dates";
-import type { ActivityRecord, BlockedDateRecord, ClassSectionRecord } from "@/lib/workspace/types";
+import type { ActivityRecord, BlockedDateRecord, ClassSectionRecord, ImprovementRecord } from "@/lib/workspace/types";
 import { ACTIVITY_CHECKS } from "@/lib/workspace/reference";
 import { SCHOOLS, USERS } from "./schools";
 
@@ -43,7 +43,7 @@ type Row = {
 };
 
 const PILLAR_OF: Record<ActivityRecord["type"], number> = {
-  ai_lesson: 1, cyber_capsule: 2, lab_session: 3, pitch_workshop: 4, visit: 5, expert_talk: 5, mentor_session: 5, teacher_training: 6,
+  ai_lesson: 1, cyber_capsule: 2, lab_session: 3, pitch_workshop: 4, visit: 5, expert_talk: 5, mentor_session: 5, teacher_training: 6, pillar_work: 1,
 };
 
 const nameOf = (id: string) => USERS.find((u) => u.id === id)?.fullName ?? "";
@@ -101,6 +101,7 @@ function build(prefix: string, schoolId: string, principal: string, mentor: stri
               whatToChange: row.change ?? "",
               rating: row.rating ?? 4,
               ...(row.quiz !== undefined ? { quizAverage: row.quiz, quizRespondents: respondents } : {}),
+              photoLinks: [],
               dueOn: addWorkingDays(row.on, 3, holidays),
               submittedAt: `${shift(row.on, 1)}T11:20:00Z`,
               status: reportStatus,
@@ -169,4 +170,9 @@ export const ACTIVITIES: ActivityRecord[] = [
   ...build("h", "sch-horizon", "u-h-principal", "u-mentor-1", HORIZON),
   ...build("s", "sch-saraswati", "u-s-principal", "u-mentor-2", SARASWATI),
   ...build("n", "sch-northstar", "u-n-principal", "u-mentor-1", NORTHSTAR),
+];
+
+/** Changes for next time that a teacher and a mentor already agreed. */
+export const IMPROVEMENTS: ImprovementRecord[] = [
+  { id: "imp-1", schoolId: "sch-horizon", activityId: "act-h-7", type: "ai_lesson", text: "Prepare a second dataset for groups that finish early.", proposedSide: "school", proposedByName: nameOf("u-h-lead"), agreedByName: nameOf("u-mentor-1"), agreedAt: "2026-07-27T10:00:00Z" },
 ];

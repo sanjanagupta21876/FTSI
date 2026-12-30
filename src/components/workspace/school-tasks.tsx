@@ -15,6 +15,7 @@ import { formatDisplayDate } from "@/lib/dates";
 import { schoolStaff } from "@/lib/workspace/selectors";
 import { TASK_EVENTS, isOfficeTask, mayClose, taskLists, type TaskView } from "@/lib/workspace/tasks";
 import { useWorkspace } from "./context";
+import { StepActivity } from "./school-plan";
 
 function OwnerButton({ task }: { task: TaskView }) {
   const { state, run } = useWorkspace();
@@ -55,6 +56,7 @@ function TaskRow({ task: t, whole }: { task: TaskView; whole: boolean }) {
           <summary className="inline-flex min-h-9 cursor-pointer items-center text-xs font-medium text-primary">Details</summary>
           <div className="mt-1 rounded-md bg-surface-subtle p-3">
             <Facts items={[["Result", t.output], ["Owner", t.ownerName], ["FTSI task", t.taskId], ...(t.dependsOn ? [["Usually after", t.dependsOn] as [string, string]] : [])]} />
+            {t.code && !t.closed && <div className="mt-2"><StepActivity schoolId={t.schoolId} step={{ code: t.code, occurrence: /^[1-9]$/.test(t.occurrence) ? Number(t.occurrence) : 1 }} /></div>}
             {assign && !t.needsOwner && <div className="mt-2 -ml-3"><OwnerButton task={t} /></div>}
             {t.history.length > 0 && <ul className="mt-3 space-y-1 border-t border-border pt-2 text-xs text-ink-muted">{t.history.map((h, i) => <li key={i}>{formatDisplayDate(h.at)}. {h.text}</li>)}</ul>}
           </div>

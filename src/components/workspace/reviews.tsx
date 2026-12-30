@@ -17,7 +17,7 @@ export function ReportFacts({ activity }: { activity: ActivityRecord }) {
         items={[
           ["Conducted on", formatDisplayDate(r.conductedOn)],
           ["Students attended", `${r.girls + r.boys} (${r.girls} girls, ${r.boys} boys)`],
-          ["Teachers and guests", `${r.teachers} teachers, ${r.guests} guests`],
+          ["Teachers and guests", `${r.teachers} ${r.teachers === 1 ? "teacher" : "teachers"}, ${r.guests} ${r.guests === 1 ? "guest" : "guests"}`],
           ["School rating", `${r.rating} of 5`],
           ...(r.quizAverage !== undefined ? ([["Quiz average", `${r.quizAverage}% from ${r.quizRespondents} respondents`]] as Array<[string, string]>) : []),
           ["Report due", formatDisplayDate(r.dueOn)],
@@ -28,6 +28,7 @@ export function ReportFacts({ activity }: { activity: ActivityRecord }) {
           <div key={k}><dt className="text-xs text-ink-muted">{k}</dt><dd className="mt-0.5 text-ink">{v || "Not recorded"}</dd></div>
         ))}
       </dl>
+      {r.photoLinks.length > 0 && <div className="flex flex-wrap gap-4 text-sm">{r.photoLinks.map((url) => <EvidenceLink key={url} url={url} />)}<span className="text-xs text-ink-muted">Parental consent confirmed</span></div>}
     </div>
   );
 }

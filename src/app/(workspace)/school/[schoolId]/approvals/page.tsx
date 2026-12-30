@@ -1,22 +1,9 @@
 import { SchoolApprovals } from "@/components/workspace/school";
 import { isDemoMode } from "@/lib/env";
-import { PhaseModulePage } from "@/components/shared/phase-module-page";
+import { LiveSchool } from "@/lib/workspace/live/pages";
 
-export default async function SchoolApprovalsPage({ params }: { params: Promise<{ schoolId: string }> }) {
-  const { schoolId } = await params;
-  if (isDemoMode()) return <SchoolApprovals schoolId={schoolId} />;
-  return (
-    <PhaseModulePage
-      title="Approvals"
-      description="One consolidated decision queue for the Principal or active approval delegate."
-      screenId="C08"
-      phase="Phase 3 — Programme implementation"
-      breadcrumbs={[{ label: "School", href: `/school/${schoolId}` }, { label: "Approvals" }]}
-      backHref={`/school/${schoolId}`}
-      details={[
-        "Nobody can approve their own activity (delegated approver required).",
-        "Approval delegations display both principal and delegate names.",
-      ]}
-    />
-  );
+export default async function Page({ params }: { params: Promise<{ schoolId: string }> }) {
+  const p = await params;
+  const screen = <SchoolApprovals schoolId={p.schoolId} />;
+  return isDemoMode() ? screen : <LiveSchool schoolId={p.schoolId} page="approvals">{screen}</LiveSchool>;
 }

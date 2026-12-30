@@ -11,7 +11,7 @@ select plan(76);
 -- ----------------------------------------------------------------- structure
 select is(
   (select count(*)::int from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'),
-  50, 'public schema contains the 45 Release 1 tables, and the five added since');
+  51, 'public schema contains the 45 Release 1 tables, and the six added since');
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public' and rowsecurity = false),
   0, 'every public table has Row Level Security enabled');

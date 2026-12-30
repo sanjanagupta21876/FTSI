@@ -32,10 +32,10 @@ import {
   sessionUser,
   workingPlan,
 } from "@/lib/workspace/selectors";
-import { YEAR_STEPS } from "@/lib/workspace/plan-steps";
+import { YEAR_STEPS, yearStep } from "@/lib/workspace/plan-steps";
 import { isOfficeTask, mayClose, type TaskEvent } from "@/lib/workspace/tasks";
 import { addEventTasks, refreshTasks } from "./tasks";
-import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
+import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, ImprovementRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
 
 /** A business rule refused the command. The message is written for the person using the screen. */
 export class RuleError extends Error {}
@@ -205,6 +205,11 @@ export type ActivityInput = {
   id?: string;
   schoolId: string;
   type: ActivityRecord["type"];
+  /** Only for general pillar work. The other types belong to one pillar. */
+  pillarNumber?: number;
+  /** The year-plan step it comes from. */
+  stepCode?: string;
+  stepOccurrence?: number;
   title: string;
   objective: string;
   expectedOutcome: string;
@@ -234,6 +239,8 @@ export type ReportInput = {
   rating: number;
   quizAverage?: number;
   quizRespondents?: number;
+  photoLinks?: string[];
+  photoConsent?: boolean;
 };
 
 export type EvidenceInput = {
@@ -247,6 +254,16 @@ export type EvidenceInput = {
   hasStudentMedia: boolean;
   consentConfirmed: boolean;
 };
+
+/** "Improve" belongs to the people who ran the activity and the mentor. */
+function improving(ctx: Context, id: string) {
+  const activity = find(ctx.state.activities, id, "Activity");
+  const side = ctx.role === "mentor" ? ("mentor" as const) : ("school" as const);
+  ctx.school(side === "mentor" ? "report.review" : "activity.create", activity.schoolId);
+  if (side === "school" && !canWorkOnActivity(ctx.state, ctx.session, activity)) fail("Activity not found.");
+  if (activity.status !== "accepted") fail("Agree a change after the report is accepted.");
+  return { activity, side, agreed: ctx.state.improvements.find((i) => i.activityId === id) };
+}
 
 /** The same rule as app.can_invite(): a Coordinator invites only teachers and pillar leads, only for their own school. */
 function mayInvite(ctx: Context, role: AppRole, schoolId: string | null): void {
@@ -929,9 +946,12 @@ export const commands = {
     if (existing && (existing.schoolId !== school.id || !canWorkOnActivity(ctx.state, ctx.session, existing))) fail("Activity not found.");
     if (existing && existing.status !== "draft") fail("Only a draft can be edited.");
 
-    const pillarNumber = ACTIVITY_TYPES[input.type]?.pillars[0] ?? fail("Choose an activity type.");
+    const own = ACTIVITY_TYPES[input.type]?.pillars ?? fail("Choose an activity type.");
+    const pillarNumber = (own.length === 1 ? own[0] : own.find((n) => n === input.pillarNumber)) ?? fail("Choose a pillar.");
     if (ctx.role === "teacher" && input.teacherId !== ctx.userId) fail("Teachers can only create their own activities.");
-    if (ctx.role === "pillar_lead" && !leadsPillar(school, ctx.userId, pillarNumber)) fail("You can only create activities for the pillars you lead.");
+    if (ctx.role === "pillar_lead" && input.teacherId !== ctx.userId && !leadsPillar(school, ctx.userId, pillarNumber)) fail("For a pillar you do not lead, you can only plan your own activities.");
+    const step = input.stepCode ? yearStep(input.stepCode, input.stepOccurrence ?? 1) ?? fail("Year-plan step not found.") : undefined;
+    if (step && step.pillarNumber !== pillarNumber) fail("This step belongs to another pillar. Choose a type of that pillar.");
     if (input.type === "cyber_capsule" && !input.capsule) fail("Choose capsule 1 or capsule 2.");
 
     const plannedOn = date(input.plannedOn, "Planned date");
@@ -943,7 +963,7 @@ export const commands = {
 
     const known = new Set(school.classSections.map((c) => `${c.grade}${c.section}`));
     if (input.sectionsCovered.some((s) => !known.has(s))) fail("Choose class sections from this school.");
-    if (input.submit && input.type !== "teacher_training" && !input.sectionsCovered.length) fail("Choose at least one class section.");
+    if (input.submit && !["teacher_training", "pillar_work"].includes(input.type) && !input.sectionsCovered.length) fail("Choose at least one class section.");
 
     const checks = ACTIVITY_CHECKS.map((c) => {
       const given = input.checks.find((x) => x.key === c.key);
@@ -957,15 +977,17 @@ export const commands = {
       type: input.type,
       pillarNumber,
       linkedPillars: input.linkedPillars.filter((n) => n !== pillarNumber && PILLARS.some((p) => p.number === n)),
-      title: text(input.title, "Title", 5, 140),
-      objective: input.submit ? text(input.objective, "Objective", 10) : optionalText(input.objective, "Objective"),
-      expectedOutcome: input.submit ? text(input.expectedOutcome, "Expected outcome", 10) : optionalText(input.expectedOutcome, "Expected outcome"),
+      title: text(input.title, "Title", 5, 100),
+      objective: input.submit ? text(input.objective, "Objective", 10, 300) : optionalText(input.objective, "Objective"),
+      expectedOutcome: input.submit ? text(input.expectedOutcome, "Expected outcome", 10, 300) : optionalText(input.expectedOutcome, "Expected outcome"),
       plannedOn,
       startTime: input.startTime,
-      venue: text(input.venue, "Venue", 2, 100),
+      venue: text(input.venue, "Venue", 2, 80),
       teacherId: ctx.owner(school.id, input.teacherId),
       supportLevel: input.supportLevel,
       capsule: input.type === "cyber_capsule" ? input.capsule : undefined,
+      stepCode: step?.code,
+      stepOccurrence: step?.occurrence,
       sectionsCovered: input.type === "teacher_training" ? [] : input.sectionsCovered,
       clashOverrideReason: clash && override ? override : undefined,
       checks,
@@ -1031,6 +1053,8 @@ export const commands = {
     const activity = find(ctx.state.activities, input.id, "Activity");
     const school = ctx.school("activity.create", activity.schoolId);
     if (!canWorkOnActivity(ctx.state, ctx.session, activity)) fail("Activity not found.");
+    // Sending the same report again, after a lost answer, is not an error and makes no second report.
+    if (activity.status === "report_submitted" && activity.report?.outcomeText === input.outcomeText.trim() && activity.report.conductedOn === input.conductedOn) return "Report sent. Your mentor has it.";
     if (activity.status !== "report_due") fail(activity.status === "approved" ? "The report opens on the planned date." : "This activity is not waiting for a report.");
     const conductedOn = date(input.conductedOn, "Conducted date");
     if (conductedOn > DEMO_TODAY || conductedOn < school.sessionStartsOn) fail("The conducted date must fall in this session and cannot be in the future.");
@@ -1039,7 +1063,8 @@ export const commands = {
     const girls = count(input.girls, "Girls");
     const boys = count(input.boys, "Boys");
     const teachers = count(input.teachers, "Teachers", school.teacherCount);
-    if (!training && girls + boys === 0) fail("Enter how many students attended.");
+    if (activity.type === "pillar_work" && girls + boys + teachers === 0) fail("Enter how many people attended.");
+    if (!training && activity.type !== "pillar_work" && girls + boys === 0) fail("Enter how many students attended.");
     if (training && teachers === 0) fail("Enter how many teachers attended.");
     if (girls > totals.girls || boys > totals.boys) fail(`Attendance cannot exceed the covered sections (${totals.girls} girls, ${totals.boys} boys).`);
     if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) fail("Rate the activity from 1 to 5.");
@@ -1048,6 +1073,10 @@ export const commands = {
       if (input.quizAverage === undefined || !(input.quizAverage >= 0 && input.quizAverage <= 100)) fail("Enter the quiz average from 0 to 100.");
       if (!input.quizRespondents || count(input.quizRespondents, "Quiz respondents") > girls + boys) fail("Quiz respondents must be between 1 and the number of students who attended.");
     }
+    const photoLinks = (input.photoLinks ?? []).map((l) => l.trim()).filter(Boolean);
+    if (photoLinks.length > 2) fail("Add at most two photo links.");
+    if (photoLinks.some((l) => !isSafeEvidenceUrl(l))) fail("Enter a complete https:// link to the school's own storage.");
+    if (photoLinks.length && !input.photoConsent) fail("Confirm that written parental consent is held for every student shown.");
     activity.report = {
       id: activity.report?.id ?? ctx.id("rep"),
       activityId: activity.id,
@@ -1058,6 +1087,7 @@ export const commands = {
       whatToChange: text(input.whatToChange, "What to change", 5),
       rating: input.rating,
       ...(quiz ? { quizAverage: input.quizAverage, quizRespondents: input.quizRespondents } : {}),
+      photoLinks,
       dueOn: activity.report?.dueOn ?? addWorkingDays(activity.plannedOn, 3, schoolHolidays(ctx.state, school.id)),
       submittedAt: ctx.now,
       status: "submitted",
@@ -1065,7 +1095,7 @@ export const commands = {
     activity.status = "report_submitted";
     ctx.log(school.id, "report.submitted", "activity_reports", `Report submitted for “${activity.title}”.`);
     ctx.notifyRole(school.id, "mentor", `Report submitted: ${activity.title}`, "report_submitted", "/mentor/reviews");
-    return "Report submitted for mentor review.";
+    return "Report sent. Your mentor has it.";
   },
 
   reviewReport(ctx: Context, input: { id: string; accept: boolean; note: string }) {
@@ -1082,6 +1112,32 @@ export const commands = {
     ctx.log(activity.schoolId, `report.${outcome}`, "activity_reports", `Report for “${activity.title}” ${outcome}.`);
     ctx.notify(activity.teacherId, `Report ${outcome}: ${activity.title}`, `report_${outcome}`, `/school/${activity.schoolId}/activities/${activity.id}`, input.accept ? "normal" : "high");
     return input.accept ? "Report accepted. It now counts towards the live scorecard." : "Report returned. The original due date still applies.";
+  },
+
+  proposeImprovement(ctx: Context, input: { id: string; text: string }) {
+    const { activity, side, agreed } = improving(ctx, input.id);
+    if (agreed?.agreedAt) fail("The change for next time is already agreed.");
+    const row: ImprovementRecord = {
+      id: agreed?.id ?? ctx.id("imp"), schoolId: activity.schoolId, activityId: activity.id, type: activity.type, stepCode: activity.stepCode,
+      text: text(input.text, "Change", 10, 300), proposedSide: side, proposedByName: ctx.actor,
+    };
+    ctx.state.improvements = [...ctx.state.improvements.filter((i) => i.id !== row.id), row];
+    ctx.log(activity.schoolId, "improvement.proposed", "activity_improvements", `Change for next time proposed for “${activity.title}”.`);
+    const title = `Agree one change for next time: ${activity.title}`;
+    const path = `/school/${activity.schoolId}/activities/${activity.id}`;
+    if (side === "mentor") ctx.notify(activity.teacherId, title, "improvement_proposed", path);
+    else ctx.notifyRole(activity.schoolId, "mentor", title, "improvement_proposed", path);
+    return side === "mentor" ? "Saved. The teacher now agrees it." : "Saved. The mentor now agrees it.";
+  },
+
+  agreeImprovement(ctx: Context, input: { id: string }) {
+    const { activity, side, agreed } = improving(ctx, input.id);
+    if (!agreed) return fail("Write the change first.");
+    if (agreed.agreedAt) fail("The change for next time is already agreed.");
+    if (agreed.proposedSide === side) fail(side === "mentor" ? "The teacher has to agree your proposal." : "The mentor has to agree your proposal.");
+    Object.assign(agreed, { agreedByName: ctx.actor, agreedAt: ctx.now });
+    ctx.log(activity.schoolId, "improvement.agreed", "activity_improvements", `Change for next time agreed for “${activity.title}”.`);
+    return "Agreed. You will see this when the activity is planned again.";
   },
 
   /* ------------------------------------------------ evidence and lab */

@@ -6,7 +6,7 @@ import type { AuditRecord, AuditAnswerRecord, EvidenceItemRecord, PlanStepRecord
 import { getSuggestedPillarLevel } from "@/lib/constants/pillars";
 import type { Quarter } from "@/lib/programme-year";
 import { liveSnapshot } from "@/lib/workspace/selectors";
-import { ACTIVITIES, BLOCKED_DATES } from "./activities";
+import { ACTIVITIES, BLOCKED_DATES, IMPROVEMENTS } from "./activities";
 import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "@/lib/workspace/reference";
 import { REGISTRATIONS } from "./registrations";
 import { SCHOOLS, USERS } from "./schools";
@@ -163,6 +163,7 @@ export function createInitialDemoState(): WorkspaceState {
       { id: "inv-2", email: "gopal.das@northstar.example", fullName: "Gopal Das", role: "pillar_lead", schoolId: "sch-northstar", expiresAt: "2027-01-01", status: "pending", createdAt: "2026-12-25" },
     ],
     planSuggestions: [],
+    improvements: structuredClone(IMPROVEMENTS),
     tasks: [],
     audits: [
       audit("sch-horizon", "2026-04-18", "2026-05-01", ["yyp", "yyp", "ypp", "ppn", "ypn", "ypp"],

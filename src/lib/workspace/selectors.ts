@@ -15,7 +15,7 @@ import { currentStage, stageName } from "@/features/schools/stages";
 import { IMPLEMENTATION_STAGES, PILLARS, type StageKey } from "@/lib/constants/pillars";
 import { ROLE_META, isInternalRole } from "@/lib/constants/roles";
 import { can } from "@/lib/auth/permissions";
-import { addPlainDays, addWorkingDays, workingDaysLate } from "@/lib/dates";
+import { addPlainDays, addWorkingDays, formatDisplayDate, workingDaysLate } from "@/lib/dates";
 import { quarterEnd, quarterOf, yearShare, type Quarter } from "@/lib/programme-year";
 import { taskLists } from "./tasks";
 import type {
@@ -27,6 +27,7 @@ import type {
   SchoolRecord,
   ScorecardSnapshotRecord,
   ActingAs,
+  ImprovementRecord,
   WorkspaceState,
   UserRecord,
 } from "./types";
@@ -416,6 +417,7 @@ export const ACTIVITY_TYPES: Record<ActivityRecord["type"], { label: string; pil
   expert_talk: { label: "Expert talk", pillars: [5] },
   mentor_session: { label: "Mentor session", pillars: [5] },
   teacher_training: { label: "Teacher training", pillars: [6] },
+  pillar_work: { label: "Other pillar work", pillars: [1, 2, 3, 4, 5, 6] },
 };
 
 /** Where an activity sits in Design → Plan → Implement → Record → Improve (0–4). */
@@ -435,6 +437,40 @@ export function cyclePosition(activity: ActivityRecord): number {
     default:
       return -1;
   }
+}
+
+export type ActivityNext = { who: string; need: string };
+
+/** What an activity needs now and who does it. Null when nothing is left to do. */
+export function activityNext(state: WorkspaceState, a: ActivityRecord): ActivityNext | null {
+  const name = (id: string | null | undefined, fallback: string) => state.users.find((u) => u.id === id)?.fullName ?? fallback;
+  const teacher = name(a.teacherId, "The teacher");
+  const mentor = name(activeMentorId(state, a.schoolId), "The mentor");
+  const improvement = state.improvements.find((i) => i.activityId === a.id);
+  switch (a.status) {
+    case "draft":
+      return { who: teacher, need: a.returnReason ? "Change the plan and submit it again." : "Finish the plan and submit it to the Principal." };
+    case "submitted":
+      return { who: schoolMember(state, a.schoolId, "principal")?.fullName ?? "The Principal", need: "Approve this plan, or return it with a reason." };
+    case "approved":
+      return { who: teacher, need: `Hold the activity on ${formatDisplayDate(a.plannedOn)}. The report opens that day.` };
+    case "report_due":
+      return { who: teacher, need: `${a.report?.status === "returned" ? "Correct the report" : "Send the report"} by ${formatDisplayDate(activityReportDue(state, a))}.` };
+    case "report_submitted":
+      return { who: mentor, need: "Check the report. Accept it, or return it with a reason." };
+    case "accepted":
+      if (!improvement) return { who: `${teacher} or ${mentor}`, need: "Write one change for next time." };
+      return improvement.agreedAt ? null : { who: improvement.proposedSide === "mentor" ? teacher : mentor, need: "Agree the change for next time, or write a better one." };
+    default:
+      return null;
+  }
+}
+
+/** The change this school agreed the last time it did this step, or this type of activity. */
+export function lastImprovement(state: WorkspaceState, schoolId: string, type: ActivityRecord["type"], stepCode?: string): ImprovementRecord | undefined {
+  return state.improvements
+    .filter((i) => i.schoolId === schoolId && i.agreedAt && (stepCode ? i.stepCode === stepCode : i.type === type && type !== "pillar_work"))
+    .sort((a, b) => (b.agreedAt ?? "").localeCompare(a.agreedAt ?? ""))[0];
 }
 
 /* ---------------------------------------------------------------- stages */
@@ -560,6 +596,8 @@ export function schoolTasks(state: WorkspaceState, session: ActingAs, schoolId: 
       if (a.status === "report_due") {
         const dueOn = activityReportDue(state, a);
         tasks.push({ id: a.id, title: `Submit report: ${a.title}`, action: "Report", detail: a.report?.status === "returned" ? "Returned by the mentor" : "Report due", href: `${base}/activities/${a.id}`, dueOn, overdue: dueOn < state.today });
+      } else if (a.status === "accepted" && state.improvements.some((i) => i.activityId === a.id && !i.agreedAt && i.proposedSide === "mentor")) {
+        tasks.push({ id: a.id, title: `Agree one change for next time: ${a.title}`, action: "Open", detail: "Proposed by the mentor", href: `${base}/activities/${a.id}` });
       } else if (a.status === "draft") {
         tasks.push({ id: a.id, title: `Finish draft: ${a.title}`, action: "Continue", detail: a.returnReason ? "Returned by the Principal" : "Draft", href: `${base}/activities/${a.id}/edit`, dueOn: a.plannedOn });
       }

@@ -375,6 +375,9 @@ export interface Database {
           type: string;
           title: string;
           objective: string;
+          expected_outcome: string;
+          linked_pillars: number[];
+          updates: Array<{ id: string; at: string; byName: string; text: string }>;
           planned_on: string;
           start_time: string | null;
           venue: string | null;
@@ -414,6 +417,18 @@ export interface Database {
           not_needed_reason: string | null;
         }
       >;
+      activity_improvements: TableDef<
+        SchoolScopedCols & {
+          activity_id: string;
+          template_id: string | null;
+          activity_type: string;
+          text: string;
+          proposed_side: "school" | "mentor";
+          proposed_by: string;
+          agreed_by: string | null;
+          agreed_at: string | null;
+        }
+      >;
       activity_reports: TableDef<
         SchoolScopedCols & {
           activity_id: string;
@@ -429,6 +444,8 @@ export interface Database {
           rating: number | null;
           quiz_average: number | null;
           quiz_respondents: number | null;
+          photo_links: string[];
+          photo_consent: boolean;
           due_on: string;
           first_submitted_at: string | null;
           submitted_at: string | null;

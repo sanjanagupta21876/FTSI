@@ -268,6 +268,8 @@ export type ActivityReportRecord = {
   rating: number;
   quizAverage?: number;
   quizRespondents?: number;
+  /** Links to photos in the school's own storage, each with written parental consent. */
+  photoLinks: string[];
   dueOn: string;
   submittedAt?: string;
   status: ReportStatus;
@@ -289,7 +291,8 @@ export type ActivityRecord = {
     | "visit"
     | "expert_talk"
     | "mentor_session"
-    | "teacher_training";
+    | "teacher_training"
+    | "pillar_work";
   title: string;
   objective: string;
   plannedOn: string;
@@ -313,6 +316,20 @@ export type ActivityRecord = {
   cancelReason?: string;
   updates: Array<{ id: string; at: string; byName: string; text: string }>;
   report?: ActivityReportRecord;
+};
+
+/** One change for next time, written by the school or the mentor and agreed by the other. */
+export type ImprovementRecord = {
+  id: string;
+  schoolId: string;
+  activityId: string;
+  type: ActivityRecord["type"];
+  stepCode?: string;
+  text: string;
+  proposedSide: "school" | "mentor";
+  proposedByName: string;
+  agreedByName?: string;
+  agreedAt?: string;
 };
 
 export type EvidenceRequirementRecord = {
@@ -500,6 +517,7 @@ export type WorkspaceState = {
   planSuggestions: PlanSuggestionRecord[];
   tasks: SchoolTaskRecord[];
   activities: ActivityRecord[];
+  improvements: ImprovementRecord[];
   evidenceRequirements: EvidenceRequirementRecord[];
   evidenceItems: EvidenceItemRecord[];
   labLogs: LabLogRecord[];

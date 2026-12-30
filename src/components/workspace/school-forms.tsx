@@ -14,8 +14,9 @@ import { PILLARS } from "@/lib/constants/pillars";
 import { addPlainDays, formatDisplayDate, weekStart } from "@/lib/dates";
 import { blockedDateFor, canWorkOnActivity, sectionTotals } from "@/lib/workspace/selectors";
 import type { CommandInput } from "@/lib/workspace/commands";
+import { YEAR_STEPS, stepDefaults, stepRecord, yearStep } from "@/lib/workspace/plan-steps";
 import { ACTIVITY_CHECKS } from "@/lib/workspace/reference";
-import { ACTIVITY_TYPES, currentQuarter, approvedPlan, schoolStaff } from "@/lib/workspace/selectors";
+import { ACTIVITY_TYPES, currentQuarter, approvedPlan, lastImprovement, schoolStaff } from "@/lib/workspace/selectors";
 import { SURVEY_PARTS, SURVEY_POINTS, surveyAverage, surveyTotal } from "@/lib/constants/surveys";
 import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, SchoolRecord } from "@/lib/workspace/types";
 import { QUARTER_LABELS } from "@/lib/programme-year";
@@ -26,6 +27,8 @@ import { settle } from "@/lib/outcome";
 import { useToday, useWorkspace } from "@/components/workspace/context";
 
 const PRIVACY = "Do not enter student names, contact details or incident details.";
+/** Kept on the device, not only in the tab, so a lost connection does not lose a report. */
+export const reportDraftKey = (activityId: string, userId: string) => `report:${activityId}:${userId}`;
 const TYPES = Object.keys(ACTIVITY_TYPES) as Array<ActivityRecord["type"]>;
 const checkbox = "h-5 w-5 shrink-0 accent-primary";
 const choice = "flex min-h-11 items-center gap-2.5 text-sm text-ink sm:min-h-9";
@@ -35,31 +38,49 @@ const pick = <T extends string>(options: readonly T[], value: string, fallback: 
 
 /* ------------------------------------------------------------- activities */
 
-export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; activityId?: string }) {
+/** Choosing another year-plan step starts the form again with that step's details. */
+export function ActivityFormPage(props: { schoolId: string; activityId?: string }) {
+  return <ActivityForm key={useSearchParams().toString()} {...props} />;
+}
+
+function ActivityForm({ schoolId, activityId }: { schoolId: string; activityId?: string }) {
   const today = useToday();
   const { state, session, user, run } = useWorkspace();
   const router = useRouter();
-  const asked = useSearchParams().get("date") ?? "";
+  const params = useSearchParams();
+  const asked = params.get("date") ?? "";
   const day = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= today ? asked : "";
-  const draftKey = `activity:${schoolId}:${user.id}:${activityId ?? `new${day}`}`;
+  const step = yearStep(params.get("step"), params.get("time"));
+  const draftKey = `activity:${schoolId}:${user.id}:${activityId ?? `new${step ? `-${step.code}-${step.occurrence}` : day}`}`;
   const school = state.schools.find((s) => s.id === schoolId);
   const existing = state.activities.find((a) => a.id === activityId && a.schoolId === schoolId);
   const list = `/school/${schoolId}/activities`;
 
-  // A pillar lead may only create the types that belong to their pillars.
-  const types = TYPES.filter((t) => session.role !== "pillar_lead" || school?.pillarLeads.some((l) => l.userId === user.id && ACTIVITY_TYPES[t].pillars.includes(l.pillarNumber)));
-  const [type, setType] = React.useState<ActivityRecord["type"]>(() => pick(types, draftValue(draftKey, "type") ?? "", existing?.type ?? types[0] ?? "ai_lesson"));
-  const [plannedOn, setPlannedOn] = React.useState(() => draftValue(draftKey, "plannedOn") ?? existing?.plannedOn ?? (day || addPlainDays(today, 14)));
+  // A step keeps its pillar, so only that pillar's types fit.
+  const from = existing ? yearStep(existing.stepCode ?? null, existing.stepOccurrence ?? 1) : step;
+  const planned = from && school ? stepRecord(approvedPlan(state, schoolId), from) : undefined;
+  const start = from && !existing ? stepDefaults(from) : undefined;
+  const types = TYPES.filter((t) => !from || ACTIVITY_TYPES[t].pillars.includes(from.pillarNumber));
+  const [type, setType] = React.useState<ActivityRecord["type"]>(() => pick(types, draftValue(draftKey, "type") ?? "", existing?.type ?? start?.type ?? types[0] ?? "ai_lesson"));
+  const [chosen, setChosen] = React.useState(() => Number(draftValue(draftKey, "pillar") ?? from?.pillarNumber ?? existing?.pillarNumber ?? 1));
+  const [plannedOn, setPlannedOn] = React.useState(() => draftValue(draftKey, "plannedOn") ?? existing?.plannedOn ?? (planned?.plannedOn && planned.plannedOn >= today ? planned.plannedOn : day || addPlainDays(today, 14)));
 
   if (!school) return null;
   if (!can(session.role, "activity.create") || (activityId && (!existing || existing.status !== "draft" || !canWorkOnActivity(state, session, existing))))
     return <NoPermissionState message="This account cannot create or edit this activity." backHref={list} backLabel="Back to activities" />;
   if (school.status !== "active" || !approvedPlan(state, schoolId))
     return <NoPermissionState message="Activities can be created once the school is active and the Principal has approved the year plan." backHref={`/school/${schoolId}`} backLabel="Back to school" />;
-  if (!types.length)
-    return <NoPermissionState message="You do not lead a pillar yet. Ask your Coordinator to assign one." backHref={list} backLabel="Back to activities" />;
 
-  const pillar = PILLARS[(ACTIVITY_TYPES[type].pillars[0] ?? 1) - 1];
+  const own = ACTIVITY_TYPES[type].pillars;
+  const pillar = PILLARS[(own.length === 1 ? own[0]! : chosen) - 1];
+  const optionalClasses = type === "pillar_work";
+  const agreed = lastImprovement(state, schoolId, type, from?.code);
+  const steps = YEAR_STEPS.flatMap((s) => {
+    const row = stepRecord(approvedPlan(state, schoolId), s);
+    const begun = state.activities.some((a) => a.schoolId === schoolId && a.status !== "cancelled" && a.stepCode === s.code && (a.stepOccurrence ?? 1) === s.occurrence);
+    return row?.status === "planned" && !begun ? [{ step: s, on: row.plannedOn ?? "", own: row.teacherId === user.id }] : [];
+  }).sort((a, b) => Number(b.own) - Number(a.own) || a.on.localeCompare(b.on));
+  const ticked = existing?.sectionsCovered ?? school.classSections.filter((c) => planned?.sectionIds.includes(c.id)).map((c) => `${c.grade}${c.section}`);
   const clash = blockedDateFor(state, schoolId, plannedOn);
   const owners = session.role === "teacher" ? [user] : schoolStaff(state, schoolId);
 
@@ -67,7 +88,16 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
     <div className="max-w-4xl space-y-6">
       <PageHeader title={existing ? "Edit activity" : "Create an activity"} breadcrumbs={[{ label: "Activities", href: list }, { label: existing?.title ?? "New activity" }]} />
       {existing?.returnReason && <Section title="Returned by the Principal"><p className="text-sm text-ink">{existing.returnReason}</p></Section>}
-      <Section title="Activity plan">
+      {!existing && steps.length > 0 && (
+        <Field label="Start from" hint="A step of the year plan fills in the details for you.">
+          <Select value={from ? `step=${from.code}&time=${from.occurrence}` : ""} onChange={(e) => router.replace(`${list}/new${e.target.value ? `?${e.target.value}` : ""}`)}>
+            <option value="">Blank activity</option>
+            {steps.map(({ step: s, on }) => <option key={`${s.code}-${s.occurrence}`} value={`step=${s.code}&time=${s.occurrence}`}>{s.title} ({formatDisplayDate(on)})</option>)}
+          </Select>
+        </Field>
+      )}
+      {agreed && <Section title="Agreed last time"><p className="text-sm text-ink">{agreed.text}</p><p className="mt-1 text-xs text-ink-muted">Agreed on {formatDisplayDate(agreed.agreedAt)}.</p></Section>}
+      <Section title={from ? from.title : "Activity plan"} description={from ? `From the year plan. Result: ${from.output.toLowerCase()}.` : undefined}>
         <StepForm
           draftKey={draftKey}
           submitLabel="Submit for approval"
@@ -76,7 +106,8 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
           onSubmit={(v, intent) =>
             run("saveActivity", {
               ...(existing ? { id: existing.id } : {}),
-              schoolId, type, plannedOn,
+              schoolId, type, pillarNumber: pillar?.number, plannedOn,
+              ...(from ? { stepCode: from.code, stepOccurrence: from.occurrence } : {}),
               title: v.text("title"), objective: v.text("objective"), expectedOutcome: v.text("expectedOutcome"),
               startTime: v.text("startTime"), venue: v.text("venue"), teacherId: v.text("teacherId"),
               supportLevel: pick(["guide", "assist", "deliver"] as const, v.text("supportLevel"), "guide"),
@@ -91,7 +122,7 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
           steps={[
             {
               title: "What",
-              check: (v) => (v.text("title").trim().length < 5 ? "Enter a title of at least 5 characters." : v.text("objective").trim().length < 10 ? "Say what students should be able to do, in at least 10 characters." : v.text("expectedOutcome").trim().length < 10 ? "Say what you expect at the end, in at least 10 characters." : null),
+              check: (v) => (v.text("title").trim().length < 5 ? "Enter a title of at least 5 characters." : v.text("objective").trim().length < 10 ? "Write the goal in at least 10 characters." : v.text("expectedOutcome").trim().length < 10 ? "Say what you expect at the end, in at least 10 characters." : null),
               content: (
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -99,10 +130,11 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
                       <Select name="type" value={type} onChange={(e) => setType(pick(types, e.target.value, type))}>{types.map((t) => <option key={t} value={t}>{ACTIVITY_TYPES[t].label}</option>)}</Select>
                     </Field>
                     {type === "cyber_capsule" && <Field label="Capsule"><Select name="capsule" defaultValue={existing?.capsule ?? 1}><option value="1">Capsule 1: Digital hygiene</option><option value="2">Capsule 2: Online threats</option></Select></Field>}
+                    {optionalClasses && !from && <Field label="Pillar"><Select name="pillar" value={chosen} onChange={(e) => setChosen(Number(e.target.value))}>{PILLARS.map((p) => <option key={p.number} value={p.number}>{p.number}. {p.name}</option>)}</Select></Field>}
                   </div>
-                  <Field label="Title"><Input name="title" defaultValue={existing?.title} autoComplete="off" /></Field>
-                  <Field label={type === "teacher_training" ? "What should teachers be able to do?" : "What should students be able to do?"} hint={PRIVACY}><Textarea name="objective" defaultValue={existing?.objective} /></Field>
-                  <Field label="What will you have at the end?" hint="For example, a finished worksheet, model or plan."><Textarea name="expectedOutcome" defaultValue={existing?.expectedOutcome} /></Field>
+                  <Field label="Title"><Input name="title" maxLength={100} defaultValue={existing?.title ?? from?.title} autoComplete="off" /></Field>
+                  <Field label={type === "teacher_training" ? "What should teachers be able to do?" : optionalClasses ? "What do you want to achieve?" : "What should students be able to do?"} hint={PRIVACY}><Textarea name="objective" maxLength={300} defaultValue={existing?.objective} /></Field>
+                  <Field label="What will you have at the end?" hint="For example, a finished worksheet, model or plan."><Textarea name="expectedOutcome" maxLength={300} defaultValue={existing?.expectedOutcome ?? from?.output} /></Field>
                   <fieldset>
                     <legend className="mb-2 text-sm font-medium text-ink">Also supports (optional)</legend>
                     <div className="flex flex-wrap gap-x-5">{PILLARS.filter((p) => p.number !== pillar?.number).map((p) => <label key={p.number} className={choice}><input type="checkbox" name="linked" value={p.number} defaultChecked={existing?.linkedPillars.includes(p.number)} className={checkbox} />{p.shortName}</label>)}</div>
@@ -112,7 +144,7 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
             },
             {
               title: "When and who",
-              check: (v) => (v.text("plannedOn") < today || v.text("plannedOn") > school.sessionEndsOn ? `Choose a date from ${formatDisplayDate(today)} to ${formatDisplayDate(school.sessionEndsOn)}.` : !v.text("startTime") ? "Enter a start time." : clash && v.text("override").trim().length < 10 ? "This date is blocked. Choose another date, or give a reason of at least 10 characters." : v.text("venue").trim().length < 2 ? "Enter a venue." : type !== "teacher_training" && !v.all("sections").length ? "Choose at least one class." : null),
+              check: (v) => (v.text("plannedOn") < today || v.text("plannedOn") > school.sessionEndsOn ? `Choose a date from ${formatDisplayDate(today)} to ${formatDisplayDate(school.sessionEndsOn)}.` : !v.text("startTime") ? "Enter a start time." : clash && v.text("override").trim().length < 10 ? "This date is blocked. Choose another date, or give a reason of at least 10 characters." : v.text("venue").trim().length < 2 ? "Enter a venue." : type !== "teacher_training" && !optionalClasses && !v.all("sections").length ? "Choose at least one class." : null),
               content: (
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -126,13 +158,13 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
                     </div>
                   )}
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Venue"><Input name="venue" defaultValue={existing?.venue ?? "School campus"} /></Field>
-                    <Field label="Teacher"><Select name="teacherId" defaultValue={existing?.teacherId ?? user.id}>{owners.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select></Field>
+                    <Field label="Venue"><Input name="venue" maxLength={80} defaultValue={existing?.venue ?? "School campus"} /></Field>
+                    <Field label="Teacher"><Select name="teacherId" defaultValue={existing?.teacherId ?? (owners.some((u) => u.id === planned?.teacherId) ? planned?.teacherId : user.id)}>{owners.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select></Field>
                   </div>
                   {type !== "teacher_training" && (
                     <fieldset>
-                      <legend className="mb-2 text-sm font-medium text-ink">Classes</legend>
-                      <div className="grid grid-cols-3 gap-x-4 sm:grid-cols-6">{school.classSections.map((c) => { const n = `${c.grade}${c.section}`; return <label key={c.id} className={choice}><input type="checkbox" name="sections" value={n} defaultChecked={existing?.sectionsCovered.includes(n)} className={checkbox} />{n}</label>; })}</div>
+                      <legend className="mb-2 text-sm font-medium text-ink">Classes{optionalClasses && <span className="font-normal text-ink-muted"> (leave empty for staff work)</span>}</legend>
+                      <div className="grid grid-cols-3 gap-x-4 sm:grid-cols-6">{school.classSections.map((c) => { const n = `${c.grade}${c.section}`; return <label key={c.id} className={choice}><input type="checkbox" name="sections" value={n} defaultChecked={ticked.includes(n)} className={checkbox} />{n}</label>; })}</div>
                     </fieldset>
                   )}
                 </>
@@ -154,7 +186,7 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
                       );
                     })}
                   </fieldset>
-                  <Field label="Mentor support"><Select name="supportLevel" defaultValue={existing?.supportLevel ?? "guide"}><option value="guide">Guide: advice only</option><option value="assist">Assist: joint delivery</option><option value="deliver">Deliver: mentor leads</option></Select></Field>
+                  <Field label="Mentor support"><Select name="supportLevel" defaultValue={existing?.supportLevel ?? start?.supportLevel ?? "guide"}><option value="guide">Guide: advice only</option><option value="assist">Assist: joint delivery</option><option value="deliver">Deliver: mentor leads</option></Select></Field>
                 </>
               ),
             },
@@ -168,7 +200,7 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
 export function UpdateButton({ activity }: { activity: ActivityRecord }) {
   const { run } = useWorkspace();
   return (
-    <Modal title="Add an implementation update" trigger={<Button size="sm" variant="secondary">Add update</Button>}>
+    <Modal title="Add an update" description={activity.title} trigger={<Button size="sm" variant="secondary">Add update</Button>}>
       {(close) => <ActionForm submitLabel="Add update" onDone={close} onSubmit={(v) => run("addActivityUpdate", { id: activity.id, text: v.text("text") })}><Field label="Update" hint={PRIVACY}><Textarea name="text" /></Field></ActionForm>}
     </Modal>
   );
@@ -206,13 +238,14 @@ export function ReportButton({ activity }: { activity: ActivityRecord }) {
       {(close) => (
         <ActionForm
           submitLabel="Send to mentor"
-          draftKey={`report:${activity.id}:${user.id}`}
+          draftKey={reportDraftKey(activity.id, user.id)}
           onDone={close}
           onSubmit={(v) =>
             run("submitReport", {
               id: activity.id, conductedOn: v.text("conductedOn"),
               girls: training ? 0 : v.number("girls"), boys: training ? 0 : v.number("boys"), teachers: v.number("teachers"), guests: v.number("guests"),
               outcomeText: v.text("outcome"), whatStudentsLearnt: v.text("learnt"), whatToChange: v.text("change"), rating: v.number("rating"),
+              photoLinks: [v.text("photo1"), v.text("photo2")], photoConsent: v.checked("photoConsent"),
               ...(activity.type === "cyber_capsule" ? { quizAverage: v.number("quizAverage"), quizRespondents: v.number("quizRespondents") } : {}),
             })
           }
@@ -238,7 +271,15 @@ export function ReportButton({ activity }: { activity: ActivityRecord }) {
           <Field label="What happened?" hint={PRIVACY}><Textarea name="outcome" className="min-h-16" defaultValue={r?.outcomeText} /></Field>
           <Field label={training ? "What did teachers learn?" : "What did students learn?"}><Textarea name="learnt" className="min-h-16" defaultValue={r?.whatStudentsLearnt} /></Field>
           <Field label="What will you change next time?"><Textarea name="change" className="min-h-16" defaultValue={r?.whatToChange} /></Field>
-          <p className="text-xs text-ink-muted">Photos: keep them in the school&apos;s Google Drive. Tap Share, then Copy link, and add the link on the Evidence page.</p>
+          <details className="rounded-md border border-border px-3 py-2" open={!!r?.photoLinks.length}>
+            <summary className="flex min-h-9 cursor-pointer items-center text-sm font-medium text-primary">Add photos (optional)</summary>
+            <div className="space-y-3 pb-2 pt-1">
+              <p className="text-xs text-ink-muted">Keep photos in the school&apos;s Google Drive. Tap Share, then Copy link, and paste the link here.</p>
+              <Field label="Photo link 1"><Input type="url" inputMode="url" name="photo1" placeholder="https://" defaultValue={r?.photoLinks[0]} /></Field>
+              <Field label="Photo link 2"><Input type="url" inputMode="url" name="photo2" placeholder="https://" defaultValue={r?.photoLinks[1]} /></Field>
+              <label className={choice}><input type="checkbox" name="photoConsent" defaultChecked={!!r?.photoLinks.length} className={checkbox} />The school holds written parental consent for every student shown.</label>
+            </div>
+          </details>
         </ActionForm>
       )}
     </Modal>

@@ -79,6 +79,16 @@ function StepForm({ school, step, row, onDone }: { school: SchoolRecord; step: Y
   );
 }
 
+/** Opens the step's activity, or starts one with the details of the step filled in. */
+export function StepActivity({ schoolId, step }: { schoolId: string; step: Pick<YearStep, "code" | "occurrence"> }) {
+  const { state, session } = useWorkspace();
+  const activity = state.activities.find((a) => a.schoolId === schoolId && a.stepCode === step.code && (a.stepOccurrence ?? 1) === step.occurrence && a.status !== "cancelled");
+  const base = `/school/${schoolId}/activities`;
+  if (activity) return <Button asChild size="sm" variant="ghost"><Link href={`${base}/${activity.id}`}>Open activity</Link></Button>;
+  if (!approvedPlan(state, schoolId) || !can(session.role, "activity.create") || state.schools.find((s) => s.id === schoolId)?.status !== "active") return null;
+  return <Button asChild size="sm" variant="secondary"><Link href={`${base}/new?step=${step.code}&time=${step.occurrence}`}>Start</Link></Button>;
+}
+
 function StepRow({ school, step, row, editable, approved }: { school: SchoolRecord; step: YearStep; row?: PlanStepRecord; editable: boolean; approved: boolean }) {
   const { state } = useWorkspace();
   const title = stepTitle(step);
@@ -94,11 +104,14 @@ function StepRow({ school, step, row, editable, approved }: { school: SchoolReco
         </p>
         {warnings.map((w) => <p key={w} className="text-xs font-medium text-attention">{w}</p>)}
       </div>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+      {row?.status === "planned" && <StepActivity schoolId={school.id} step={step} />}
       {editable && (
         <Modal title={title} description={`${PILLARS[step.pillarNumber - 1]?.name}. Result: ${step.output.toLowerCase()}.${approved ? " This opens a new version for the Principal to approve." : ""}`} trigger={<Button size="sm" variant={row ? "ghost" : "secondary"}>{row ? "Change" : "Plan"}<span className="sr-only"> {title}</span></Button>}>
           {(close) => <StepForm school={school} step={step} row={row} onDone={close} />}
         </Modal>
       )}
+      </div>
     </li>
   );
 }

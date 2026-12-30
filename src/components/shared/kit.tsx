@@ -129,10 +129,13 @@ export function ActionForm({
 }) {
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [restored, setRestored] = React.useState(false);
   const form = React.useRef<HTMLFormElement>(null);
   React.useEffect(() => {
     const draft = draftKey && readDraft(draftKey);
-    if (draft && form.current) fillForm(form.current, draft);
+    if (!draft || !form.current) return;
+    fillForm(form.current, draft);
+    setRestored(true);
   }, [draftKey]);
   return (
     <form
@@ -154,7 +157,7 @@ export function ActionForm({
         setPending(true);
         settle(onSubmit(new Values(new FormData(event.currentTarget)), intent), (outcome) => {
           setPending(false);
-          setError(outcome.ok ? null : outcome.message);
+          setError(outcome.ok ? null : outcome.lost && draftKey ? `Not sent. We could not reach the server. What you typed is kept on this device. Check your connection, then press ${submitLabel} again.` : outcome.message);
           if (outcome.ok) {
             if (draftKey) clearDraft(draftKey);
             announce(outcome);
@@ -163,9 +166,10 @@ export function ActionForm({
         });
       }}
     >
+      {restored && !error && <p className="rounded-md bg-attention-soft px-3 py-2 text-sm text-ink">This is not sent yet. We kept what you typed earlier.</p>}
       {children}
       {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-md border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">
+        <p role="alert" ref={(el) => el?.scrollIntoView({ block: "nearest" })} className="flex items-start gap-2 rounded-md border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           {error}
         </p>

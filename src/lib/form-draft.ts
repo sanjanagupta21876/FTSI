@@ -1,12 +1,15 @@
 /**
- * Unsent form entries, kept in this browser tab only. They are removed after sending and at sign-out.
+ * Unsent form entries. An activity report stays on this device, so a closed tab or a lost connection does not
+ * lose it. Everything else stays in this browser tab. All of it is removed after sending and at sign-out.
  */
 const PREFIX = "ftsi_draft:";
 export type Draft = Array<[name: string, value: string]>;
 
+const store = (key: string): Storage => (key.startsWith("report:") ? window.localStorage : window.sessionStorage);
+
 export function readDraft(key: string): Draft | null {
   try {
-    const parsed: unknown = JSON.parse(window.sessionStorage.getItem(PREFIX + key) ?? "null");
+    const parsed: unknown = JSON.parse(store(key).getItem(PREFIX + key) ?? "null");
     const isEntry = (e: unknown): e is [string, string] => Array.isArray(e) && typeof e[0] === "string" && typeof e[1] === "string";
     return Array.isArray(parsed) ? parsed.filter(isEntry) : null;
   } catch {
@@ -19,7 +22,7 @@ export const draftValue = (key: string, name: string): string | undefined => rea
 export function saveDraft(key: string, data: FormData): void {
   const entries = [...data.entries()].filter((e): e is [string, string] => typeof e[1] === "string");
   try {
-    window.sessionStorage.setItem(PREFIX + key, JSON.stringify(entries));
+    store(key).setItem(PREFIX + key, JSON.stringify(entries));
   } catch {
     // Storage is blocked or full. The form still works, but a refresh will clear it.
   }
@@ -27,7 +30,7 @@ export function saveDraft(key: string, data: FormData): void {
 
 export function clearDraft(key: string): void {
   try {
-    window.sessionStorage.removeItem(PREFIX + key);
+    store(key).removeItem(PREFIX + key);
   } catch {
     // Nothing was stored.
   }
@@ -35,7 +38,8 @@ export function clearDraft(key: string): void {
 
 export function clearAllDrafts(): void {
   try {
-    for (const key of Object.keys(window.sessionStorage)) if (key.startsWith(PREFIX)) window.sessionStorage.removeItem(key);
+    for (const area of [window.sessionStorage, window.localStorage])
+      for (const key of Object.keys(area)) if (key.startsWith(PREFIX)) area.removeItem(key);
   } catch {
     // Nothing was stored.
   }

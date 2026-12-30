@@ -5,22 +5,19 @@ import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
 import { NoPermissionState } from "@/components/shared/states";
 import { StatusLabel } from "@/components/shared/status-label";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Table, Td } from "@/components/ui/table";
 import { can } from "@/lib/auth/permissions";
-import { OPERATING_CYCLE, PILLARS } from "@/lib/constants/pillars";
+import { PILLARS } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
-import { canWorkOnActivity } from "@/lib/workspace/selectors";
-import { ACTIVITY_TYPES, approvedPlan, currentProgress, cyclePosition, latestScorecard, liveSnapshot, recommendations } from "@/lib/workspace/selectors";
+import { approvedPlan, currentProgress, latestScorecard, liveSnapshot, recommendations } from "@/lib/workspace/selectors";
 import { SCORECARD_QUESTIONS } from "@/lib/workspace/reference";
-import type { ActivityRecord } from "@/lib/workspace/types";
 import { QUARTERS, QUARTER_LABELS, isQuarter } from "@/lib/programme-year";
 import { ActionButton, ActionForm, BandLabel, BarList, Facts, Field, Muted, ReasonButton, Section, StatRow, score } from "@/components/shared/kit";
-import { ReportDecision, ReportFacts } from "./reviews";
 import { AddAction } from "./school-actions";
-import { IndicatorsButton, LabWeekButton, ReportButton, UpdateButton } from "./school-forms";
+import { ActivityDecision } from "./school-activity";
+import { IndicatorsButton, LabWeekButton } from "./school-forms";
 import { ActivityList } from "./school-activities";
 import { useWorkspace } from "@/components/workspace/context";
 import { TrendLine } from "./trend";
@@ -48,37 +45,6 @@ export function SchoolPillar({ schoolId, number }: P & { number: number }) {
   );
 }
 
-function ActivityDecision({ activity: a }: { activity: ActivityRecord }) {
-  const { session, run } = useWorkspace();
-  if (a.status !== "submitted" || !can(session.role, "activity.decide")) return null;
-  return <div className="flex gap-2"><ReasonButton label="Return" title="Return this activity?" onSubmit={(reason) => run("decideActivity", { id: a.id, approve: false, reason })} /><ActionButton size="sm" onAction={() => run("decideActivity", { id: a.id, approve: true })}>Approve</ActionButton></div>;
-}
-
-export function SchoolActivity({ schoolId, id }: P & { id: string }) {
-  const { state, session, school, run } = useSchool(schoolId);
-  const a = state.activities.find((x) => x.id === id && x.schoolId === schoolId);
-  if (!a) return <NoPermissionState message="We could not find that activity." backHref={`/school/${schoolId}/activities`} backLabel="Back to activities" />;
-  const at = cyclePosition(a);
-  const mine = school.status === "active" && canWorkOnActivity(state, session, a);
-  const open = ["approved", "report_due"].includes(a.status);
-  const cancellable = !a.report && (open || a.status === "draft" || a.status === "submitted") && school.status === "active" && (mine || can(session.role, "activity.decide"));
-  return (
-    <div className="space-y-6">
-      <PageHeader title={a.title} description={ACTIVITY_TYPES[a.type].label} breadcrumbs={[{ label: "Activities", href: `/school/${schoolId}/activities` }, { label: a.title }]} actions={<><StatusLabel status={a.status} /><ActivityDecision activity={a} />{cancellable && <ReasonButton label="Cancel activity" title="Cancel this activity?" description="It stays in the records as cancelled." variant="ghost" onSubmit={(reason) => run("cancelActivity", { id: a.id, reason })} />}{mine && a.status === "draft" && <Button asChild size="sm"><Link href={`/school/${schoolId}/activities/${a.id}/edit`}>Edit draft</Link></Button>}</>} />
-      {at >= 0 && <ol className="grid grid-cols-5 gap-2">{OPERATING_CYCLE.map((c, i) => <li key={c} aria-current={i === at ? "step" : undefined} className={`border-t-2 pt-1.5 text-xs sm:text-sm ${i <= at ? "border-primary font-medium text-ink" : "border-border text-ink-muted"}`}>{c}</li>)}</ol>}
-      {(a.returnReason ?? a.cancelReason) && <Section title="Reason recorded"><p className="text-sm">{a.returnReason ?? a.cancelReason}</p></Section>}
-      <Section title="Plan">
-        <Facts items={[["Pillar", <Link key="pillar" href={`/school/${schoolId}/pillars/${a.pillarNumber}`} className="text-primary hover:underline">{PILLARS[a.pillarNumber - 1]?.name}</Link>], ["Objective", a.objective], ["Expected outcome", a.expectedOutcome], ["Date and time", `${formatDisplayDate(a.plannedOn)}, ${a.startTime}`], ["Venue", a.venue], ["Owner", state.users.find((u) => u.id === a.teacherId)?.fullName], ["Classes", a.sectionsCovered.join(", ") || "Teachers only"], ["Approved by", a.approvedByName]]} />
-        <ul className="mt-5 grid gap-2 border-t border-border pt-4 text-sm sm:grid-cols-2">{a.checks.map((c) => <li key={c.key} className="flex justify-between gap-3"><span>{c.label}</span><Badge variant={c.isDone ? "success" : "neutral"}>{c.isDone ? "Done" : "Open"}</Badge></li>)}</ul>
-      </Section>
-      {(a.updates.length > 0 || (mine && open)) && <Section title="Implementation updates" action={mine && open && <UpdateButton activity={a} />}>{!a.updates.length && <Muted>No updates yet.</Muted>}<ul className="space-y-2 text-sm">{a.updates.map((u) => <li key={u.id}>{u.text} <span className="text-xs text-ink-muted">{u.byName}, {formatDisplayDate(u.at)}</span></li>)}</ul></Section>}
-      <Section title="Activity report" action={a.status === "report_submitted" && can(session.role, "report.review") ? <ReportDecision activity={a} /> : mine && a.status === "report_due" && <ReportButton activity={a} />}>
-        {a.report ? <><ReportFacts activity={a} />{a.report.reviewNote && <p className="mt-4 border-t border-border pt-3 text-sm"><span className="text-ink-muted">Mentor feedback: </span>{a.report.reviewNote}</p>}</> : <Muted>{a.status === "approved" ? `The report opens on ${formatDisplayDate(a.plannedOn)}, the planned date.` : "No report has been submitted."}</Muted>}
-      </Section>
-    </div>
-  );
-}
-
 export function SchoolLab({ schoolId }: P) {
   const { state, session, school } = useSchool(schoolId);
   const logs = state.labLogs.filter((l) => l.schoolId === schoolId).sort((a, b) => b.weekStartsOn.localeCompare(a.weekStartsOn));
@@ -96,7 +62,14 @@ export function SchoolApprovals({ schoolId }: P) {
       {!activities.length && !plans.length && !cards.length && <Muted>No decisions are waiting.</Muted>}
       {plans.map((p) => <Section key={p.id} title={`Year plan version ${p.version}`} action={<Button asChild size="sm"><Link href={`/school/${schoolId}/plan`}>Review plan</Link></Button>}><Muted>Submitted {formatDisplayDate(p.submittedAt)}</Muted></Section>)}
       {cards.map((s) => <Section key={s.id} title={`${QUARTER_LABELS[s.period]} scorecard`} action={<Button asChild size="sm"><Link href={`/school/${schoolId}/scorecards/${s.period}`}>Review and sign</Link></Button>}><Muted>Prepared by {s.preparedByName}</Muted></Section>)}
-      {activities.map((a) => <Section key={a.id} title={a.title} action={<ActivityDecision activity={a} />}><Facts items={[["Objective", a.objective], ["Planned", formatDisplayDate(a.plannedOn)], ["Venue", a.venue]]} /></Section>)}
+      {activities.map((a) => (
+        <Section key={a.id} title={a.title} description={PILLARS[a.pillarNumber - 1]?.name}>
+          <p className="text-sm text-ink">{a.objective}</p>
+          <p className="mt-1 text-sm text-ink-muted">{formatDisplayDate(a.plannedOn)}, {a.startTime}. {a.venue}. {state.users.find((u) => u.id === a.teacherId)?.fullName}. {a.sectionsCovered.join(", ") || "Teachers only"}.</p>
+          {a.clashOverrideReason && <p className="mt-1 text-sm font-medium text-attention">On a blocked date: {a.clashOverrideReason}</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-2"><ActivityDecision activity={a} /><Button asChild size="sm" variant="ghost"><Link href={`/school/${schoolId}/activities/${a.id}`}>See the full plan</Link></Button></div>
+        </Section>
+      ))}
     </div>
   );
 }
