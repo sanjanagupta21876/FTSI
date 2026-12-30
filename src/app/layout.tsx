@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#1F4E8C",
+  themeColor: "#12306B",
 };
 
 export default function RootLayout({
@@ -36,7 +36,7 @@ export default function RootLayout({
   const demoEnabled = isDemoMode();
 
   return (
-    <html lang="en" className={inter.variable} style={demoEnabled ? ({ "--banner-height": "3rem" } as React.CSSProperties) : undefined}>
+    <html lang="en" className={inter.variable} style={demoEnabled ? ({ "--banner-height": "2.25rem" } as React.CSSProperties) : undefined}>
       <body className="min-h-screen bg-surface-subtle text-ink font-sans antialiased">
         {demoEnabled && <DemoBanner />}
         {children}

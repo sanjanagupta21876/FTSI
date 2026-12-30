@@ -16,7 +16,7 @@ import { DEMO_TODAY } from "@/lib/demo/clock";
 import { addDays } from "@/lib/demo/engine";
 import { schoolStaff } from "@/lib/demo/selectors";
 import type { DemoActionItem } from "@/lib/demo/types";
-import { ActionForm, Due, Facts, Field, Muted, ReasonButton, Section, announce } from "./kit";
+import { ActionForm, Due, Facts, Field, Muted, ReasonButton, Section, announce } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 const SOURCES = { audit: "Readiness audit", check_in: "Weekly check-in", visit: "Monthly visit", scorecard: "Scorecard", manual: "Added directly" } as const;
@@ -159,9 +159,9 @@ export function SchoolActions({ schoolId }: { schoolId: string }) {
   const open = actions.filter((a) => a.status === "open").length;
   return (
     <div className="space-y-6">
-      <PageHeader title="Actions and mentoring" description="Improvement actions, recovery plans and mentor records in one place." actions={<AddAction schoolId={schoolId} />} />
+      <PageHeader title="Mentor and actions" description="Improvement actions, recovery plans and mentor records in one place." actions={<AddAction schoolId={schoolId} />} />
       <Tabs
-        label="Actions and mentoring"
+        label="Mentor and actions"
         items={[
           { value: "actions", label: "Actions", count: open, content: <Section title="Improvement actions" flush><ActionTable actions={actions} /></Section> },
           ...(session.role === "teacher" ? [] : [{ value: "recovery", label: "Recovery plans", count: state.recoveryPlans.filter((r) => r.schoolId === schoolId && r.status === "open").length, content: <RecoveryList schoolId={schoolId} /> }]),

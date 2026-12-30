@@ -15,3 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## FTSI
+
+Before any FTSI task, read `docs/ftsi/ftsi_context.md`. It holds the programme facts and the working rules. Follow its section 8. `docs/ftsi/ftsi_tasks.csv` holds the 237 tasks a school completes in one year.

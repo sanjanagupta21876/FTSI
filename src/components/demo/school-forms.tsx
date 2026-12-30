@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { NoPermissionState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -17,12 +17,15 @@ import { ACTIVITY_CHECKS } from "@/lib/demo/seed/reference";
 import { ACTIVITY_TYPES, CURRENT_QUARTER, approvedPlan, schoolStaff } from "@/lib/demo/selectors";
 import type { DemoActivity, DemoAnnualPlan, DemoAudit, DemoBlockedDate, DemoEvidenceItem, DemoSchool } from "@/lib/demo/types";
 import { QUARTER_LABELS } from "@/lib/programme-year";
-import { ActionForm, Field, Section } from "./kit";
+import { ActionForm, Field, Section } from "@/components/shared/kit";
+import { StepForm } from "@/components/shared/step-form";
+import { draftValue } from "@/lib/form-draft";
 import { useDemoSession } from "./shell";
 
 const PRIVACY = "Do not enter student names, contact details or incident details.";
 const TYPES = Object.keys(ACTIVITY_TYPES) as Array<DemoActivity["type"]>;
-const checkbox = "h-4 w-4 shrink-0 accent-primary";
+const checkbox = "h-5 w-5 shrink-0 accent-primary";
+const choice = "flex min-h-11 items-center gap-2.5 text-sm text-ink sm:min-h-9";
 
 /** Choose from the listed values only, so a form can never submit an unknown option. */
 const pick = <T extends string>(options: readonly T[], value: string, fallback: T): T => options.find((o) => o === value) ?? fallback;
@@ -32,20 +35,23 @@ const pick = <T extends string>(options: readonly T[], value: string, fallback: 
 export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; activityId?: string }) {
   const { state, session, user, run } = useDemoSession();
   const router = useRouter();
+  const asked = useSearchParams().get("date") ?? "";
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= DEMO_TODAY ? asked : "";
+  const draftKey = `activity:${schoolId}:${user.id}:${activityId ?? `new${day}`}`;
   const school = state.schools.find((s) => s.id === schoolId);
   const existing = state.activities.find((a) => a.id === activityId && a.schoolId === schoolId);
   const list = `/school/${schoolId}/activities`;
 
   // A pillar lead may only create the types that belong to their pillars.
   const types = TYPES.filter((t) => session.role !== "pillar_lead" || school?.pillarLeads.some((l) => l.userId === user.id && ACTIVITY_TYPES[t].pillars.includes(l.pillarNumber)));
-  const [type, setType] = React.useState<DemoActivity["type"]>(existing?.type ?? types[0] ?? "ai_lesson");
-  const [plannedOn, setPlannedOn] = React.useState(existing?.plannedOn ?? addDays(DEMO_TODAY, 14));
+  const [type, setType] = React.useState<DemoActivity["type"]>(() => pick(types, draftValue(draftKey, "type") ?? "", existing?.type ?? types[0] ?? "ai_lesson"));
+  const [plannedOn, setPlannedOn] = React.useState(() => draftValue(draftKey, "plannedOn") ?? existing?.plannedOn ?? (day || addDays(DEMO_TODAY, 14)));
 
   if (!school) return null;
   if (!can(session.role, "activity.create") || (activityId && (!existing || existing.status !== "draft" || !canWorkOnActivity(state, session, existing))))
     return <NoPermissionState message="This account cannot create or edit this activity." backHref={list} backLabel="Back to activities" />;
   if (school.status !== "active" || !approvedPlan(state, schoolId))
-    return <NoPermissionState message="Activities can be created once the school is active and the Principal has approved the annual plan." backHref={`/school/${schoolId}`} backLabel="Back to school" />;
+    return <NoPermissionState message="Activities can be created once the school is active and the Principal has approved the year plan." backHref={`/school/${schoolId}`} backLabel="Back to school" />;
   if (!types.length)
     return <NoPermissionState message="You do not lead a pillar yet. Ask your Coordinator to assign one." backHref={list} backLabel="Back to activities" />;
 
@@ -55,10 +61,11 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
 
   return (
     <div className="max-w-4xl space-y-6">
-      <PageHeader title={existing ? "Edit activity" : "Create an activity"} description="Save a draft at any time. Submitting sends it to the Principal for approval." breadcrumbs={[{ label: "Activities", href: list }, { label: existing?.title ?? "New activity" }]} />
+      <PageHeader title={existing ? "Edit activity" : "Create an activity"} breadcrumbs={[{ label: "Activities", href: list }, { label: existing?.title ?? "New activity" }]} />
       {existing?.returnReason && <Section title="Returned by the Principal"><p className="text-sm text-ink">{existing.returnReason}</p></Section>}
       <Section title="Activity plan">
-        <ActionForm
+        <StepForm
+          draftKey={draftKey}
           submitLabel="Submit for approval"
           extra={<Button type="submit" variant="secondary" value="draft">Save draft</Button>}
           onDone={() => router.push(existing ? `${list}/${existing.id}` : list)}
@@ -77,46 +84,78 @@ export function ActivityFormPage({ schoolId, activityId }: { schoolId: string; a
               submit: intent !== "draft",
             })
           }
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Activity type" hint={`Counts towards Pillar ${pillar?.number}: ${pillar?.name}.`}>
-              <Select value={type} onChange={(e) => setType(pick(types, e.target.value, type))}>{types.map((t) => <option key={t} value={t}>{ACTIVITY_TYPES[t].label}</option>)}</Select>
-            </Field>
-            {type === "cyber_capsule" && <Field label="Capsule"><Select name="capsule" defaultValue={existing?.capsule ?? 1}><option value="1">Capsule 1: Digital hygiene</option><option value="2">Capsule 2: Online threats</option></Select></Field>}
-            <Field label="Title" className="sm:col-span-2"><Input name="title" defaultValue={existing?.title} /></Field>
-            <Field label="Objective" hint={PRIVACY}><Textarea name="objective" defaultValue={existing?.objective} /></Field>
-            <Field label="Expected outcome" hint="What should be different or complete at the end?"><Textarea name="expectedOutcome" defaultValue={existing?.expectedOutcome} /></Field>
-            <Field label="Planned date"><Input type="date" min={DEMO_TODAY} max={school.sessionEndsOn} value={plannedOn} onChange={(e) => setPlannedOn(e.target.value)} /></Field>
-            <Field label="Start time"><Input type="time" name="startTime" defaultValue={existing?.startTime ?? "10:00"} /></Field>
-            {clash && <Field label="Reason for using a blocked date" hint={`${clash.label} is blocked from ${formatDisplayDate(clash.startsOn)} to ${formatDisplayDate(clash.endsOn)}. Choose another date or give a reason.`} className="sm:col-span-2"><Input name="override" defaultValue={existing?.clashOverrideReason} /></Field>}
-            <Field label="Venue"><Input name="venue" defaultValue={existing?.venue ?? "School campus"} /></Field>
-            <Field label="Owner"><Select name="teacherId" defaultValue={existing?.teacherId ?? user.id}>{owners.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select></Field>
-            <Field label="Mentor support"><Select name="supportLevel" defaultValue={existing?.supportLevel ?? "guide"}><option value="guide">Guide: advice only</option><option value="assist">Assist: joint delivery</option><option value="deliver">Deliver: mentor leads</option></Select></Field>
-          </div>
-          {type !== "teacher_training" && (
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium text-ink">Class sections</legend>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">{school.classSections.map((c) => { const n = `${c.grade}${c.section}`; return <label key={c.id} className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" name="sections" value={n} defaultChecked={existing?.sectionsCovered.includes(n)} className={checkbox} />{n}</label>; })}</div>
-            </fieldset>
-          )}
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-ink">Also supports (optional)</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">{PILLARS.filter((p) => p.number !== pillar?.number).map((p) => <label key={p.number} className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" name="linked" value={p.number} defaultChecked={existing?.linkedPillars.includes(p.number)} className={checkbox} />{p.shortName}</label>)}</div>
-          </fieldset>
-          <fieldset className="space-y-3">
-            <legend className="mb-2 text-sm font-medium text-ink">Readiness check</legend>
-            {ACTIVITY_CHECKS.filter((c) => c.key !== "approval").map((c) => {
-              const row = existing?.checks.find((x) => x.key === c.key);
-              return (
-                <div key={c.key} className="grid items-center gap-2 sm:grid-cols-2">
-                  <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" name={`check-${c.key}`} defaultChecked={row?.isDone} className={checkbox} />{c.label}</label>
-                  <Input name={`reason-${c.key}`} defaultValue={row?.notNeededReason} aria-label={`${c.label}: reason if not needed`} placeholder="Reason if not needed" />
-                </div>
-              );
-            })}
-            <p className="text-xs text-ink-muted">School approval is recorded when the Principal approves.</p>
-          </fieldset>
-        </ActionForm>
+          steps={[
+            {
+              title: "What",
+              check: (v) => (v.text("title").trim().length < 5 ? "Enter a title of at least 5 characters." : v.text("objective").trim().length < 10 ? "Say what students should be able to do, in at least 10 characters." : v.text("expectedOutcome").trim().length < 10 ? "Say what you expect at the end, in at least 10 characters." : null),
+              content: (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Activity type" hint={`Counts towards Pillar ${pillar?.number}: ${pillar?.name}.`}>
+                      <Select name="type" value={type} onChange={(e) => setType(pick(types, e.target.value, type))}>{types.map((t) => <option key={t} value={t}>{ACTIVITY_TYPES[t].label}</option>)}</Select>
+                    </Field>
+                    {type === "cyber_capsule" && <Field label="Capsule"><Select name="capsule" defaultValue={existing?.capsule ?? 1}><option value="1">Capsule 1: Digital hygiene</option><option value="2">Capsule 2: Online threats</option></Select></Field>}
+                  </div>
+                  <Field label="Title"><Input name="title" defaultValue={existing?.title} autoComplete="off" /></Field>
+                  <Field label={type === "teacher_training" ? "What should teachers be able to do?" : "What should students be able to do?"} hint={PRIVACY}><Textarea name="objective" defaultValue={existing?.objective} /></Field>
+                  <Field label="What will you have at the end?" hint="For example, a finished worksheet, model or plan."><Textarea name="expectedOutcome" defaultValue={existing?.expectedOutcome} /></Field>
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-medium text-ink">Also supports (optional)</legend>
+                    <div className="flex flex-wrap gap-x-5">{PILLARS.filter((p) => p.number !== pillar?.number).map((p) => <label key={p.number} className={choice}><input type="checkbox" name="linked" value={p.number} defaultChecked={existing?.linkedPillars.includes(p.number)} className={checkbox} />{p.shortName}</label>)}</div>
+                  </fieldset>
+                </>
+              ),
+            },
+            {
+              title: "When and who",
+              check: (v) => (v.text("plannedOn") < DEMO_TODAY || v.text("plannedOn") > school.sessionEndsOn ? `Choose a date from ${formatDisplayDate(DEMO_TODAY)} to ${formatDisplayDate(school.sessionEndsOn)}.` : !v.text("startTime") ? "Enter a start time." : clash && v.text("override").trim().length < 10 ? "This date is blocked. Choose another date, or give a reason of at least 10 characters." : v.text("venue").trim().length < 2 ? "Enter a venue." : type !== "teacher_training" && !v.all("sections").length ? "Choose at least one class." : null),
+              content: (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Date"><Input type="date" name="plannedOn" min={DEMO_TODAY} max={school.sessionEndsOn} value={plannedOn} onChange={(e) => setPlannedOn(e.target.value)} /></Field>
+                    <Field label="Start time"><Input type="time" name="startTime" defaultValue={existing?.startTime ?? "10:00"} /></Field>
+                  </div>
+                  {clash && (
+                    <div role="alert" className="space-y-3 rounded-md border border-attention/30 bg-attention-soft p-3 text-sm text-ink">
+                      <p><span className="font-semibold">{clash.label}:</span> blocked from {formatDisplayDate(clash.startsOn)} to {formatDisplayDate(clash.endsOn)}. Choose another date, or say why this one is needed.</p>
+                      <Field label="Reason for using a blocked date"><Input name="override" defaultValue={existing?.clashOverrideReason} /></Field>
+                    </div>
+                  )}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Venue"><Input name="venue" defaultValue={existing?.venue ?? "School campus"} /></Field>
+                    <Field label="Teacher"><Select name="teacherId" defaultValue={existing?.teacherId ?? user.id}>{owners.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</Select></Field>
+                  </div>
+                  {type !== "teacher_training" && (
+                    <fieldset>
+                      <legend className="mb-2 text-sm font-medium text-ink">Classes</legend>
+                      <div className="grid grid-cols-3 gap-x-4 sm:grid-cols-6">{school.classSections.map((c) => { const n = `${c.grade}${c.section}`; return <label key={c.id} className={choice}><input type="checkbox" name="sections" value={n} defaultChecked={existing?.sectionsCovered.includes(n)} className={checkbox} />{n}</label>; })}</div>
+                    </fieldset>
+                  )}
+                </>
+              ),
+            },
+            {
+              title: "Checks",
+              content: (
+                <>
+                  <fieldset className="space-y-4">
+                    <legend className="mb-3 text-sm text-ink-muted">Tick each item, or say why it is not needed.</legend>
+                    {ACTIVITY_CHECKS.filter((c) => c.key !== "approval").map((c) => {
+                      const row = existing?.checks.find((x) => x.key === c.key);
+                      return (
+                        <div key={c.key} className="grid items-center gap-x-4 gap-y-1 sm:grid-cols-2">
+                          <label className={choice}><input type="checkbox" name={`check-${c.key}`} defaultChecked={row?.isDone} className={checkbox} />{c.label}</label>
+                          <Input name={`reason-${c.key}`} defaultValue={row?.notNeededReason} aria-label={`${c.label}: reason if not needed`} placeholder="Reason if not needed" />
+                        </div>
+                      );
+                    })}
+                  </fieldset>
+                  <Field label="Mentor support"><Select name="supportLevel" defaultValue={existing?.supportLevel ?? "guide"}><option value="guide">Guide: advice only</option><option value="assist">Assist: joint delivery</option><option value="deliver">Deliver: mentor leads</option></Select></Field>
+                </>
+              ),
+            },
+          ]}
+        />
       </Section>
     </div>
   );
@@ -131,8 +170,27 @@ export function UpdateButton({ activity }: { activity: DemoActivity }) {
   );
 }
 
+/** Adds up the number fields around it while the person types. */
+function AttendanceTotal({ names }: { names: string[] }) {
+  const line = React.useRef<HTMLParagraphElement>(null);
+  const [total, setTotal] = React.useState(0);
+  const key = names.join();
+  React.useEffect(() => {
+    const form = line.current?.closest("form");
+    if (!form) return;
+    const update = () => {
+      const data = new FormData(form);
+      setTotal(key.split(",").reduce((n, name) => n + (Number(data.get(name)) || 0), 0));
+    };
+    update();
+    form.addEventListener("input", update);
+    return () => form.removeEventListener("input", update);
+  }, [key]);
+  return <p ref={line} aria-live="polite" className="rounded-md bg-surface-muted px-3 py-2 text-sm text-ink">Total present: <span className="font-semibold tabular-nums">{total}</span></p>;
+}
+
 export function ReportButton({ activity }: { activity: DemoActivity }) {
-  const { state, run } = useDemoSession();
+  const { state, user, run } = useDemoSession();
   const school = state.schools.find((s) => s.id === activity.schoolId);
   if (!school) return null;
   const r = activity.report;
@@ -143,6 +201,7 @@ export function ReportButton({ activity }: { activity: DemoActivity }) {
       {(close) => (
         <ActionForm
           submitLabel="Send to mentor"
+          draftKey={`report:${activity.id}:${user.id}`}
           onDone={close}
           onSubmit={(v) =>
             run("submitReport", {
@@ -154,23 +213,27 @@ export function ReportButton({ activity }: { activity: DemoActivity }) {
           }
         >
           {r?.reviewNote && <p className="rounded-md border border-attention/25 bg-attention-soft px-3 py-2 text-sm text-ink"><span className="font-medium">Mentor: </span>{r.reviewNote}</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Conducted on"><Input type="date" name="conductedOn" min={school.sessionStartsOn} max={DEMO_TODAY} defaultValue={r?.conductedOn ?? (activity.plannedOn < DEMO_TODAY ? activity.plannedOn : DEMO_TODAY)} /></Field>
-            <Field label="How well did it go?"><Select name="rating" defaultValue={r?.rating ?? 4}>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} of 5</option>)}</Select></Field>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <Field label="Held on"><Input type="date" name="conductedOn" min={school.sessionStartsOn} max={DEMO_TODAY} defaultValue={r?.conductedOn ?? (activity.plannedOn < DEMO_TODAY ? activity.plannedOn : DEMO_TODAY)} /></Field>
+            <Field label="How did it go?"><Select name="rating" defaultValue={r?.rating ?? 4}>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} of 5</option>)}</Select></Field>
             {!training && <>
-              <Field label="Girls attended" hint={`Up to ${totals.girls} in the covered sections.`}><Input type="number" name="girls" min={0} max={totals.girls} defaultValue={r?.girls} /></Field>
-              <Field label="Boys attended" hint={`Up to ${totals.boys} in the covered sections.`}><Input type="number" name="boys" min={0} max={totals.boys} defaultValue={r?.boys} /></Field>
+              <Field label="Girls" hint={`Up to ${totals.girls}`}><Input type="number" inputMode="numeric" name="girls" min={0} max={totals.girls} defaultValue={r?.girls} /></Field>
+              <Field label="Boys" hint={`Up to ${totals.boys}`}><Input type="number" inputMode="numeric" name="boys" min={0} max={totals.boys} defaultValue={r?.boys} /></Field>
             </>}
-            <Field label="Teachers"><Input type="number" name="teachers" min={0} defaultValue={r?.teachers} /></Field>
-            <Field label="Guests"><Input type="number" name="guests" min={0} defaultValue={r?.guests ?? 0} /></Field>
-            {activity.type === "cyber_capsule" && <>
-              <Field label="Quiz average (%)"><Input type="number" name="quizAverage" min={0} max={100} step="any" defaultValue={r?.quizAverage} /></Field>
-              <Field label="Quiz respondents"><Input type="number" name="quizRespondents" min={1} defaultValue={r?.quizRespondents} /></Field>
-            </>}
+            <Field label="Teachers"><Input type="number" inputMode="numeric" name="teachers" min={0} defaultValue={r?.teachers} /></Field>
+            <Field label="Guests"><Input type="number" inputMode="numeric" name="guests" min={0} defaultValue={r?.guests ?? 0} /></Field>
           </div>
-          <Field label="Outcome" hint={PRIVACY}><Textarea name="outcome" defaultValue={r?.outcomeText} /></Field>
-          <Field label={training ? "What teachers learnt" : "What students learnt"}><Textarea name="learnt" defaultValue={r?.whatStudentsLearnt} /></Field>
-          <Field label="What to change next time"><Textarea name="change" defaultValue={r?.whatToChange} /></Field>
+          <AttendanceTotal names={training ? ["teachers", "guests"] : ["girls", "boys", "teachers", "guests"]} />
+          {activity.type === "cyber_capsule" && (
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Quiz average (%)"><Input type="number" inputMode="decimal" name="quizAverage" min={0} max={100} step="any" defaultValue={r?.quizAverage} /></Field>
+              <Field label="Quiz papers"><Input type="number" inputMode="numeric" name="quizRespondents" min={1} defaultValue={r?.quizRespondents} /></Field>
+            </div>
+          )}
+          <Field label="What happened?" hint={PRIVACY}><Textarea name="outcome" className="min-h-16" defaultValue={r?.outcomeText} /></Field>
+          <Field label={training ? "What did teachers learn?" : "What did students learn?"}><Textarea name="learnt" className="min-h-16" defaultValue={r?.whatStudentsLearnt} /></Field>
+          <Field label="What will you change next time?"><Textarea name="change" className="min-h-16" defaultValue={r?.whatToChange} /></Field>
+          <p className="text-xs text-ink-muted">Photos: keep them in the school&apos;s Google Drive. Tap Share, then Copy link, and add the link on the Evidence page.</p>
         </ActionForm>
       )}
     </Modal>
@@ -236,37 +299,38 @@ export function StartAuditButton({ schoolId }: { schoolId: string }) {
 }
 
 const ANSWERS = ["yes", "partly", "no"] as const;
+type Answer = (typeof ANSWERS)[number];
+const ANSWER_LABEL: Record<Answer, string> = { yes: "Yes", partly: "Partly", no: "No" };
 
-export function AuditPillarForm({ schoolId, audit, pillarNumber }: { schoolId: string; audit: DemoAudit; pillarNumber: number }) {
-  const { state, run } = useDemoSession();
-  const questions = state.auditQuestions.filter((q) => q.pillarNumber === pillarNumber);
+/** One question. Yes saves at once. Partly and No save as soon as the short note is written. */
+export function AuditQuestion({ schoolId, audit, question }: { schoolId: string; audit: DemoAudit; question: { id: string; text: string } }) {
+  const { run } = useDemoSession();
+  const given = audit.answers.find((a) => a.questionId === question.id);
+  const [answer, setAnswer] = React.useState<Answer | undefined>(given?.answer);
+  const [note, setNote] = React.useState(given?.note ?? "");
+  const [error, setError] = React.useState<string | null>(null);
+  const saved = !!given && given.answer === answer && given.note === note.trim();
+  const save = (next: Answer | undefined, text: string) => {
+    if (!next || (next !== "yes" && !text.trim())) return;
+    if (given?.answer === next && given.note === text.trim()) return;
+    const outcome = run("saveAuditAnswers", { schoolId, answers: [{ questionId: question.id, answer: next, note: text.trim() }] });
+    setError(outcome.ok ? null : outcome.message);
+  };
   return (
-    <ActionForm
-      submitLabel="Save answers"
-      submitVariant="secondary"
-      onSubmit={(v) =>
-        run("saveAuditAnswers", {
-          schoolId,
-          answers: questions.flatMap((q) => {
-            const answer = ANSWERS.find((a) => a === v.text(q.id));
-            return answer ? [{ questionId: q.id, answer, note: v.text(`note-${q.id}`) }] : [];
-          }),
-        })
-      }
-    >
-      {questions.map((q) => {
-        const given = audit.answers.find((a) => a.questionId === q.id);
-        return (
-          <fieldset key={q.id} className="space-y-2 border-b border-border pb-4 last:border-0">
-            <legend className="text-sm font-medium text-ink">{q.text}</legend>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              {ANSWERS.map((a) => <label key={a} className="flex min-h-9 items-center gap-2 text-sm capitalize"><input type="radio" name={q.id} value={a} defaultChecked={given?.answer === a} className={checkbox} />{a}</label>)}
-              <Input name={`note-${q.id}`} defaultValue={given?.note} aria-label={`Note: ${q.text}`} placeholder="Note (needed for Partly or No)" className="min-w-48 flex-1" />
-            </div>
-          </fieldset>
-        );
-      })}
-    </ActionForm>
+    <fieldset className="space-y-3 py-4 first:pt-0 last:pb-0">
+      <legend className="float-left mb-3 w-full text-sm font-medium text-ink">{question.text}</legend>
+      <div className="clear-both grid grid-cols-3 gap-2 sm:max-w-md">
+        {ANSWERS.map((a) => (
+          <label key={a} className="flex min-h-12 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface text-sm font-medium text-ink has-checked:border-primary has-checked:bg-primary has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
+            <input type="radio" name={question.id} value={a} checked={answer === a} onChange={() => { setAnswer(a); save(a, note); }} className="sr-only" />{ANSWER_LABEL[a]}
+          </label>
+        ))}
+      </div>
+      {answer && (answer !== "yes" || note) && (
+        <Field label={answer === "yes" ? "Note (optional)" : "Why? A short note is needed"}><Input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => save(answer, note)} onKeyDown={(e) => { if (e.key === "Enter") save(answer, note); }} /></Field>
+      )}
+      <p aria-live="polite" className={error ? "text-xs font-medium text-danger" : "text-xs text-ink-muted"}>{error ?? (saved ? "Saved" : answer ? "Not saved yet. Add a note to save this answer." : "")}</p>
+    </fieldset>
   );
 }
 
@@ -334,7 +398,7 @@ const KINDS = ["holiday", "exam", "practical", "event"] as const satisfies reado
 export function BlockDatesButton({ school }: { school: DemoSchool }) {
   const { run } = useDemoSession();
   return (
-    <Modal title="Block dates" description="Activities on blocked dates need a written reason." trigger={<Button size="sm">Block dates</Button>}>
+    <Modal title="Block dates" description="Activities on blocked dates need a written reason." trigger={<Button size="sm" variant="secondary">Block dates</Button>}>
       {(close) => (
         <ActionForm submitLabel="Block dates" onDone={close} onSubmit={(v) => run("addBlockedDate", { schoolId: school.id, startsOn: v.text("from"), endsOn: v.text("to"), kind: pick(KINDS, v.text("kind"), "event"), label: v.text("label") })}>
           <Field label="Reason"><Input name="label" /></Field>

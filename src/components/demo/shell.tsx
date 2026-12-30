@@ -8,11 +8,12 @@ import { NoPermissionState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { adminSectionFromPath, canOpenAdminSection, canOpenSchoolPage } from "@/lib/auth/permissions";
 import { ROLE_META } from "@/lib/constants/roles";
-import { canAccessSchool, homePath } from "@/lib/demo/selectors";
+import { canAccessSchool, homePath, pendingApprovals, pendingReviews } from "@/lib/demo/selectors";
 import { useDemo } from "@/lib/demo/store";
+import { clearAllDrafts } from "@/lib/form-draft";
 import type { DemoSession, DemoState } from "@/lib/demo/types";
-import { getInternalNavItems, getMentorNavItems, getSchoolNavItems } from "@/lib/navigation";
-import { NoticeHost, PageSkeleton } from "./kit";
+import { backToSchools, getInternalNavItems, getMentorNavItems, getSchoolNavItems } from "@/lib/navigation";
+import { NoticeHost, PageSkeleton } from "@/components/shared/kit";
 
 /** Same decision for every demo route, including addresses typed by hand. */
 export function demoRouteAccess(state: DemoState, session: DemoSession, pathname: string): boolean {
@@ -29,11 +30,11 @@ export function demoRouteAccess(state: DemoState, session: DemoSession, pathname
   }
 }
 
-function navFor(session: DemoSession, pathname: string) {
+function navFor(state: DemoState, session: DemoSession, pathname: string) {
   const [area, id] = pathname.split("/").filter(Boolean);
-  if (area === "school" && id) return getSchoolNavItems(id, session.role);
-  if (session.role === "mentor") return getMentorNavItems();
-  if (session.schoolId) return getSchoolNavItems(session.schoolId, session.role);
+  const schoolId = area === "school" && id ? id : session.schoolId;
+  if (schoolId) return getSchoolNavItems(schoolId, session.role, session.role === "principal" ? { approvals: pendingApprovals(state, schoolId) } : {});
+  if (session.role === "mentor") return getMentorNavItems({ reviews: pendingReviews(state, session) });
   return getInternalNavItems(session.role === "admin" || session.role === "programme" || session.role === "ops" ? [session.role] : []);
 }
 
@@ -67,14 +68,16 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AppShell
-      navItems={navFor(session, allowed ? pathname : "")}
+      navItems={navFor(state, session, allowed ? pathname : "")}
+      backHref={allowed && area === "school" ? backToSchools(session.role) : undefined}
       role={session.role}
-      workspaceLabel={school?.name ?? (session.role === "mentor" ? "Mentor workspace" : "Merapath programme")}
+      workspaceLabel={school?.name ?? (session.role === "mentor" ? "Assigned schools" : "FTSI programme")}
       userName={user.fullName}
       userEmail={user.email}
       unreadNotifications={state.notifications.filter((n) => n.userId === user.id && !n.readAt).length}
       homeHref={homePath(session)}
       onSignOut={() => {
+        clearAllDrafts();
         signOut();
         router.push("/sign-in");
       }}
@@ -84,11 +87,11 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
       ) : (
         <NoPermissionState
           backHref={homePath(session)}
-          backLabel="Go to your dashboard"
+          backLabel="Go to your home page"
           message={`${ROLE_META[session.role].label} accounts cannot open this page, or this school is outside your access.`}
         />
       )}
-      <NoticeHost />
+      <NoticeHost note="Demo data, saved in this browser only." />
     </AppShell>
   );
 }

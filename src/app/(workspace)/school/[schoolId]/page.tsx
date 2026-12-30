@@ -1,4 +1,4 @@
-import { SchoolHome } from "@/components/demo/school";
+import { SchoolHome } from "@/components/demo/home/school-home";
 import Link from "next/link";
 import { Activity, CheckSquare, FileSpreadsheet, ListChecks, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -69,7 +69,7 @@ export default async function SchoolHomePage({
                   {pendingApprovals} approval decision(s) waiting
                 </h2>
                 <p className="text-sm text-ink-muted">
-                  Review submitted activities, annual plans and scorecard sign-offs in one decision list.
+                  Review submitted activities, year plans and scorecard sign-offs in one decision list.
                 </p>
               </div>
             </div>
@@ -137,7 +137,7 @@ export default async function SchoolHomePage({
                 key={stage.key}
                 className="flex items-center gap-2.5 rounded-md border border-border bg-surface-subtle/50 px-3 py-2 text-xs font-medium text-ink"
               >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface border border-border text-[11px] font-semibold text-ink-muted">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface border border-border text-xs font-semibold text-ink-muted">
                   {idx + 1}
                 </span>
                 <span className="truncate">{stage.name}</span>

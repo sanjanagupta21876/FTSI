@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { score } from "./kit";
+import { score } from "@/components/shared/kit";
 
 /** Overall progress by quarter: one series, one axis, hover or focus for the value. */
 export function TrendLine({ points }: { points: Array<{ label: string; value: number | null; note: string }> }) {

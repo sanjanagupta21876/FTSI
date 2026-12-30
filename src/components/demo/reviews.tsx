@@ -3,10 +3,9 @@
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { PILLARS } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
 import type { DemoActivity, DemoEvidenceItem } from "@/lib/demo/types";
-import { ActionForm, EvidenceLink, Facts, Field, ReasonButton } from "./kit";
+import { ActionForm, EvidenceLink, Facts, Field, ReasonButton } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 export function ReportFacts({ activity }: { activity: DemoActivity }) {
@@ -73,8 +72,3 @@ export function EvidenceSource({ item }: { item: DemoEvidenceItem }) {
     </div>
   );
 }
-
-export function PillarTag({ number }: { number: number | null }) {
-  return <span className="text-xs text-ink-muted">{number ? `Pillar ${number}: ${PILLARS[number - 1]?.name}` : "Whole school"}</span>;
-}
-

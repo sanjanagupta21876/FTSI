@@ -1,4 +1,4 @@
-import { MentorHome } from "@/components/demo/mentor";
+import { MentorHome } from "@/components/demo/home/mentor";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import Link from "next/link";
 import { Building2, ClipboardCheck, FileCheck2 } from "lucide-react";

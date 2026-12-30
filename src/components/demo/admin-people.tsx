@@ -15,7 +15,7 @@ import { can } from "@/lib/auth/permissions";
 import { ALL_ROLES, ROLE_META, SCHOOL_ROLES, isInternalRole, type AppRole } from "@/lib/constants/roles";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/dates";
 import { QUARTER_LABELS } from "@/lib/programme-year";
-import { ActionForm, Field, Muted, ReasonButton, Section, announce, score } from "./kit";
+import { ActionForm, ConfirmButton, Field, Muted, ReasonButton, Section, announce, score } from "@/components/shared/kit";
 import { useDemoSession } from "./shell";
 
 function InvitePerson() {
@@ -84,8 +84,8 @@ export function AdminUsers() {
                       <Td><StatusLabel status={i.status} /></Td>
                       <Td right>
                         {i.status === "pending" && (
-                          <div className="flex justify-end gap-2">
-                            <Button size="sm" variant="ghost" onClick={() => announce(run("revokeInvitation", { id: i.id }))}>Revoke</Button>
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <ConfirmButton label="Revoke" title={`Revoke the invitation for ${i.fullName}?`} description="The person can no longer join with it." onConfirm={() => run("revokeInvitation", { id: i.id })} />
                             <Button size="sm" variant="secondary" onClick={() => announce(run("simulateAcceptance", { id: i.id }))}>Simulate acceptance</Button>
                           </div>
                         )}

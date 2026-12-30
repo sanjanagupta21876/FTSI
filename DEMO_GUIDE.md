@@ -39,7 +39,7 @@ The 13-step tour is at `/demo`. To show one piece of work from start to finish (
 
 1. Teacher Nikhil Verma: **Activities**, then **Create activity**. Submit it.
 2. Principal Sunita Rao: **Approvals**, then approve it.
-3. Teacher Nikhil Verma: open **Cyber Capsule 2 (Grade 11)** and submit its report.
+3. Teacher Nikhil Verma: on **Home**, open **Cyber Capsule 2 (Grade 11)** and submit its report.
 4. Mentor Dr. Meera Iyer: **Review queue**, then accept the report.
 5. Coordinator Arjun Malhotra: **Scorecards**, then open Q3. Cyber-safety awareness is now 100%. Prepare the scorecard.
 6. Principal and mentor each sign it. Programme Director Rajeshwari Nair releases it.

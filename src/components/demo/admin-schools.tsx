@@ -21,7 +21,7 @@ import { DEMO_TODAY } from "@/lib/demo/clock";
 import { MANUAL_ONBOARDING } from "@/lib/demo/engine";
 import { activeMentorId, currentProgress, currentStageName, schoolMember } from "@/lib/demo/selectors";
 import type { DemoSchool } from "@/lib/demo/types";
-import { ActionForm, BarList, Facts, Field, Muted, ReasonButton, Section, announce, score } from "./kit";
+import { ActionForm, BarList, ConfirmButton, Facts, Field, Muted, ReasonButton, Section, announce, score } from "@/components/shared/kit";
 import { ClassSections } from "./school-team";
 import { useDemoSession } from "./shell";
 
@@ -228,7 +228,7 @@ export function AdminSchoolDetail({ schoolId }: { schoolId: string }) {
           {
             value: "progress",
             label: "Progress",
-            content: progress.overall === null ? <Muted>Progress appears once the annual plan is approved.</Muted> : (
+            content: progress.overall === null ? <Muted>Progress appears once the year plan is approved.</Muted> : (
               <Section title={`Overall ${score(progress.overall)}`} description="Session to date, from accepted records only.">
                 <BarList items={progress.pillars.map((p) => ({ label: PILLARS[p.pillarNumber - 1]!.name, value: p.score, href: `/school/${school.id}/pillars/${p.pillarNumber}` }))} />
               </Section>
@@ -271,7 +271,7 @@ export function AdminMentors() {
                 <div><p className="text-sm font-medium text-ink">{mentor(p.mentorId)} for {school(p.schoolId)?.name}</p><p className="text-xs text-ink-muted">From {formatDisplayDate(p.startsOn)}. {p.handoverNote}</p></div>
                 {decide ? (
                   <div className="flex gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => announce(run("decideMentor", { id: p.id, approve: false }))}>Decline</Button>
+                    <ConfirmButton label="Decline" title={`Decline ${mentor(p.mentorId)} for ${school(p.schoolId)?.name}?`} onConfirm={() => run("decideMentor", { id: p.id, approve: false })} />
                     <Button size="sm" onClick={() => announce(run("decideMentor", { id: p.id, approve: true }))}>Approve</Button>
                   </div>
                 ) : <Badge variant="attention">Awaiting Director</Badge>}
