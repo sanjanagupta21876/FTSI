@@ -15,6 +15,7 @@ const OVERSIGHT: InternalRole[] = ["admin", "programme", "ops"];
 export type AdminSection =
   | "overview"
   | "schools"
+  | "registrations"
   | "mentors"
   | "users"
   | "scorecards"
@@ -24,6 +25,7 @@ export type AdminSection =
 const ADMIN_SECTIONS: Record<AdminSection, InternalRole[]> = {
   overview: OVERSIGHT,
   schools: OVERSIGHT,
+  registrations: ["admin", "ops"],
   mentors: OVERSIGHT,
   users: ["admin", "ops"],
   scorecards: ["admin", "programme"],
@@ -42,6 +44,7 @@ export function adminSectionFromPath(pathname: string): AdminSection {
 }
 
 const CAPABILITIES = {
+  "registration.manage": ["admin", "ops"],
   "school.create": ["admin", "ops"],
   "school.edit": ["admin", "ops"],
   "school.onboard": ["ops"],

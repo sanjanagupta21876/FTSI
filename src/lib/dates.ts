@@ -32,6 +32,13 @@ export function todayInIndia(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: DISPLAY_TIMEZONE }).format(now);
 }
 
+/** The date `days` after a plain date. */
+export function addPlainDays(date: string, days: number): string {
+  const d = parsePlainDate(date);
+  d.setUTCDate(d.getUTCDate() + days);
+  return formatPlainDate(d);
+}
+
 export function isHoliday(dateStr: string, holidays: HolidayBlock[]): boolean {
   return holidays.some((h) => dateStr >= h.startsOn && dateStr <= h.endsOn);
 }

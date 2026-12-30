@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { SchoolInput } from "../types";
 
-const BOARDS = ["CBSE", "ICSE", "State Board", "IB", "Cambridge"];
+export const BOARDS = ["CBSE", "ICSE", "State Board", "IB", "Cambridge"];
 
 export const readSchoolFields = (v: Values): SchoolInput => ({ name: v.text("name"), board: v.text("board"), city: v.text("city"), state: v.text("state"), teacherCount: v.number("teacherCount") });
 

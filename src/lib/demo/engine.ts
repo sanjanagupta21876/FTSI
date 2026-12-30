@@ -1,3 +1,6 @@
+import { findDuplicates } from "@/features/registrations/duplicates";
+import { TRAP_MESSAGE, registrationSchema } from "@/features/registrations/schema";
+import { referenceOf, type RegistrationSubmission } from "@/features/registrations/types";
 import { MANUAL_ONBOARDING } from "@/features/schools/types";
 import { MEETING_DAYS } from "@/features/team/types";
 import { can, type Capability } from "@/lib/auth/permissions";
@@ -22,7 +25,7 @@ import {
   sessionUser,
   workingPlan,
 } from "./selectors";
-import type { DemoActivity, DemoAudit, DemoBlockedDate, DemoEvidenceItem, DemoSchool, DemoSession, DemoState } from "./types";
+import type { DemoActivity, DemoAudit, DemoBlockedDate, DemoEvidenceItem, DemoRegistration, DemoSchool, DemoSession, DemoState } from "./types";
 
 /** A business rule refused the command. The message is written for the person using the screen. */
 export class RuleError extends Error {}
@@ -241,6 +244,56 @@ export type EvidenceInput = {
   consentConfirmed: boolean;
 };
 
+/** Adds a school in onboarding with its setup items and this year's session. */
+function addSchool(ctx: Context, input: { name: string; board: string; city: string; state: string; udiseCode: string; teacherCount: number }) {
+  const { udiseCode } = input;
+  const name = text(input.name, "School name", 3, 120);
+  if (udiseCode && ctx.state.schools.some((s) => s.udiseCode.toUpperCase() === udiseCode)) fail("A school with this code is already registered.");
+  const id = ctx.id("sch");
+  ctx.state.schools.push({
+    id, name, udiseCode,
+    board: text(input.board, "Board", 2, 40), city: text(input.city, "City", 2, 60), state: text(input.state, "State", 2, 60),
+    status: "onboarding", registeredOn: DEMO_TODAY,
+    sessionLabel: "2026–27", sessionStartsOn: "2026-04-01", sessionEndsOn: "2027-03-31",
+    teacherCount: count(input.teacherCount, "Teacher count", 1000), studentCount: 0,
+    onboardingItems: ONBOARDING_ITEMS.map((item, i) => ({ id: `ob-${id}-${i + 1}`, schoolId: id, ...item, status: "pending" as const })),
+    classSections: [], clubChapters: [], pillarLeads: [],
+  });
+  syncOnboarding(ctx, id);
+  ctx.log(id, "school.created", "schools", `${name} registered.`);
+  return { id, name };
+}
+
+/** A registration the FTSI office may work on. `open` refuses one that has been decided. */
+function registration(ctx: Context, id: string, open = false) {
+  ctx.allow("registration.manage");
+  const row = find(ctx.state.registrations, id, "Registration");
+  if (open && (row.status === "approved" || row.status === "declined")) fail("This registration has already been decided.");
+  return row;
+}
+
+/** The public form. Nobody is signed in, so it is not one of the commands below. */
+export function submitRegistration(state: DemoState, input: RegistrationSubmission): { state: DemoState; outcome: Outcome } {
+  const refuse = (message: string) => ({ state, outcome: { ok: false, message } });
+  if (input.trap) return refuse(TRAP_MESSAGE);
+  const parsed = registrationSchema(DEMO_TODAY).full.safeParse(input);
+  if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? "Please check the form.");
+  const sent = { state, outcome: { ok: true, message: "Registration sent." } };
+  if (state.registrations.some((r) => r.id === input.id)) return sent;
+  if (state.registrations.filter((r) => r.coordinatorEmail === parsed.data.coordinatorEmail && r.sentAt.slice(0, 10) === DEMO_TODAY).length >= 3)
+    return refuse("This email address has already sent three registrations today. FTSI will contact you about them.");
+  const row: DemoRegistration = {
+    ...parsed.data, id: input.id, reference: referenceOf(input.id), status: "new", sentAt: demoNow(),
+    notes: [], declineReason: null, decidedBy: null, decidedAt: null, schoolId: null,
+  };
+  const office = state.users.filter((u) => u.internalRoles.some((r) => r === "admin" || r === "ops"));
+  const notices = office.map((u) => ({
+    id: `nt-${row.id}-${u.id}`, userId: u.id, title: `New registration: ${row.schoolName}`, event: "registration_new",
+    path: `/admin/registrations/${row.id}`, priority: "normal" as const, readAt: null, createdAt: row.sentAt,
+  }));
+  return { ...sent, state: { ...state, registrations: [row, ...state.registrations], notifications: [...notices, ...state.notifications] } };
+}
+
 /**
  * Every write in Demo Mode goes through one of these commands. Each checks the role, the school
  * scope and the record's status before it changes anything, and returns what actually happened.
@@ -250,23 +303,48 @@ export const commands = {
 
   createSchool(ctx: Context, input: { name: string; board: string; city: string; state: string; udiseCode: string; teacherCount: number }) {
     ctx.allow("school.create");
-    const name = text(input.name, "School name", 3, 120);
-    const udiseCode = text(input.udiseCode, "School code", 4, 20).toUpperCase();
-    if (ctx.state.schools.some((s) => s.udiseCode.toUpperCase() === udiseCode)) fail("A school with this code is already registered.");
-    const id = ctx.id("sch");
-    ctx.state.schools.push({
-      id, name, udiseCode,
-      board: text(input.board, "Board", 2, 40), city: text(input.city, "City", 2, 60), state: text(input.state, "State", 2, 60),
-      status: "onboarding", registeredOn: DEMO_TODAY,
-      sessionLabel: "2026–27", sessionStartsOn: "2026-04-01", sessionEndsOn: "2027-03-31",
-      teacherCount: count(input.teacherCount, "Teacher count", 1000), studentCount: 0,
-      onboardingItems: ONBOARDING_ITEMS.map((item, i) => ({ id: `ob-${id}-${i + 1}`, schoolId: id, ...item, status: "pending" as const })),
-      classSections: [], clubChapters: [], pillarLeads: [],
-    });
-    syncOnboarding(ctx, id);
-    ctx.log(id, "school.created", "schools", `${name} registered.`);
+    const { id, name } = addSchool(ctx, { ...input, udiseCode: text(input.udiseCode, "School code", 4, 20).toUpperCase() });
     ctx.notifyInternal("ops", `Set up ${name}`, "school_created", `/admin/schools/${id}`);
     return `${name} registered. Complete its setup items to activate it.`;
+  },
+
+  /* ------------------------------------------------ registrations */
+
+  addRegistrationNote(ctx: Context, input: { id: string; text: string }) {
+    const row = registration(ctx, input.id);
+    row.notes.push({ at: ctx.now, by: ctx.actor, text: text(input.text, "Note") });
+    ctx.log(null, "registration.note_added", "registration_requests", `Note added to ${row.reference}.`);
+    return "Note added.";
+  },
+
+  markRegistrationContacted(ctx: Context, input: { id: string }) {
+    const row = registration(ctx, input.id, true);
+    row.status = "contacted";
+    ctx.log(null, "registration.contacted", "registration_requests", `${row.schoolName} contacted.`);
+    return "Marked as contacted.";
+  },
+
+  declineRegistration(ctx: Context, input: { id: string; reason: string }) {
+    const row = registration(ctx, input.id, true);
+    Object.assign(row, { declineReason: text(input.reason, "Reason", 5, 300), status: "declined", decidedBy: ctx.actor, decidedAt: DEMO_TODAY });
+    ctx.log(null, "registration.declined", "registration_requests", `Registration of ${row.schoolName} declined.`);
+    return "Registration declined.";
+  },
+
+  approveRegistration(ctx: Context, input: { id: string; isDifferentSchool: boolean }) {
+    const row = registration(ctx, input.id);
+    if (row.status === "approved") return "This registration is already approved.";
+    if (row.status === "declined") fail("This registration was declined.");
+    const known = ctx.state.schools.map((s) => ({ id: s.id, name: s.name, city: s.city, code: s.udiseCode }));
+    const matches = findDuplicates(row, known, []).schools;
+    if (matches.some((m) => m.reason === "code")) fail("A school with this UDISE code is already registered.");
+    if (matches.length && !input.isDifferentSchool) fail("A school with this name and city already exists. Confirm that this is a different school.");
+    const { id } = addSchool(ctx, { name: row.schoolName, board: row.board, city: row.city, state: row.state, udiseCode: row.udiseCode, teacherCount: row.teacherCount });
+    for (const [role, fullName, email] of [["coordinator", row.coordinatorName, row.coordinatorEmail], ["principal", row.principalName, row.principalEmail]] as const)
+      ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role, schoolId: id, expiresAt: addDays(DEMO_TODAY, 7), status: "pending", createdAt: DEMO_TODAY });
+    Object.assign(row, { status: "approved", schoolId: id, decidedBy: ctx.actor, decidedAt: DEMO_TODAY });
+    ctx.log(id, "registration.approved", "registration_requests", `Registration ${row.reference} approved.`);
+    return "Registration approved. The school is now in onboarding.";
   },
 
   updateSchool(ctx: Context, input: { schoolId: string; name: string; board: string; city: string; state: string; teacherCount: number }) {

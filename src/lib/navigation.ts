@@ -6,6 +6,7 @@ import { isInternalRole, type AppRole, type InternalRole } from "@/lib/constants
 const ADMIN_ITEMS: Array<NavItem & { section: Parameters<typeof canOpenAdminSection>[1] }> = [
   { section: "overview", label: "Home", href: "/admin", icon: "dashboard", exact: true },
   { section: "schools", group: "Programme", label: "Schools", href: "/admin/schools", icon: "schools" },
+  { section: "registrations", group: "Programme", label: "Registrations", href: "/admin/registrations", icon: "registrations" },
   { section: "mentors", group: "Programme", label: "Mentor assignments", shortLabel: "Mentors", href: "/admin/mentors", icon: "mentors" },
   { section: "scorecards", group: "Programme", label: "Scorecard release", shortLabel: "Scorecards", href: "/admin/scorecards", icon: "scorecards" },
   { section: "users", group: "Platform", label: "People and invitations", shortLabel: "People", href: "/admin/users", icon: "users" },

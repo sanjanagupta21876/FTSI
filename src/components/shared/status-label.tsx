@@ -4,6 +4,10 @@ const STATUS_MAP: Record<
   string,
   { label: string; variant: "neutral" | "primary" | "success" | "attention" | "danger" }
 > = {
+  new: { label: "New", variant: "attention" },
+  contacted: { label: "Contacted", variant: "primary" },
+  declined: { label: "Declined", variant: "neutral" },
+
   prospect: { label: "Prospect", variant: "neutral" },
   onboarding: { label: "Onboarding", variant: "attention" },
   active: { label: "Active", variant: "success" },

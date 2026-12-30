@@ -1,9 +1,10 @@
 import { AdminHome } from "@/components/demo/home/office";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/database/server";
+import { sessionCan } from "@/lib/auth/guards";
 import { getSessionContext } from "@/lib/auth/session";
 import Link from "next/link";
-import { Award, Building2, History, ShieldCheck, UserCheck, Users } from "lucide-react";
+import { Award, Building2, History, Inbox, ShieldCheck, UserCheck, Users } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
@@ -22,19 +23,23 @@ export default async function AdminHomePage() {
   let proposedMentors = 0;
   let readyScorecards = 0;
   let pendingInvites = 0;
+  let newRegistrations = 0;
+  const handlesRegistrations = !!session && sessionCan(session, "registration.manage");
 
   if (configured && session) {
     const supabase = await createServerSupabaseClient();
-    const [schoolsRes, mentorsRes, scorecardsRes, invitesRes] = await Promise.all([
+    const [schoolsRes, mentorsRes, scorecardsRes, invitesRes, registrationsRes] = await Promise.all([
       supabase!.from("schools").select("id, name, city, state, status").order("created_at", { ascending: false }).limit(25),
       supabase!.from("mentor_assignments").select("id", { count: "exact", head: true }).eq("status", "proposed"),
       supabase!.from("scorecards").select("id", { count: "exact", head: true }).eq("status", "signed"),
       supabase!.from("invitations").select("id", { count: "exact", head: true }).is("accepted_at", null).is("revoked_at", null),
+      supabase!.from("registration_requests").select("id", { count: "exact", head: true }).eq("status", "new"),
     ]);
     schools = schoolsRes.data ?? [];
     proposedMentors = mentorsRes.count ?? 0;
     readyScorecards = scorecardsRes.count ?? 0;
     pendingInvites = invitesRes.count ?? 0;
+    newRegistrations = registrationsRes.count ?? 0;
   }
 
   const stageCounts = {
@@ -91,6 +96,7 @@ export default async function AdminHomePage() {
         <Card className="h-fit">
           <CardHeader><CardTitle>Quick access</CardTitle></CardHeader>
           <CardContent className="space-y-2">
+            {handlesRegistrations && <Link href="/admin/registrations" className="flex items-center justify-between rounded-md border border-border px-3.5 py-2.5 text-sm"><span className="flex items-center gap-2 font-medium text-ink"><Inbox className="h-4 w-4 text-ink-subtle" />New registrations</span><span className="text-xs">{newRegistrations}</span></Link>}
             <Link href="/admin/users" className="flex items-center justify-between rounded-md border border-border px-3.5 py-2.5 text-sm"><span className="flex items-center gap-2 font-medium text-ink"><Users className="h-4 w-4 text-ink-subtle" />Pending invitations</span><span className="text-xs">{pendingInvites}</span></Link>
             <Link href="/admin/audit-log" className="flex items-center justify-between rounded-md border border-border px-3.5 py-2.5 text-sm"><span className="flex items-center gap-2 font-medium text-ink"><History className="h-4 w-4 text-ink-subtle" />Security audit log</span></Link>
           </CardContent>

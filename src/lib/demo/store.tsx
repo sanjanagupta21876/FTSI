@@ -1,8 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { RegistrationSubmission } from "@/features/registrations/types";
 import { createInitialDemoState } from "./seed";
-import { execute, type CommandInput, type CommandName, type Outcome } from "./engine";
+import { execute, submitRegistration, type CommandInput, type CommandName, type Outcome } from "./engine";
 import { isSessionValid, sessionUser } from "./selectors";
 import type { DemoSession, DemoState, DemoUser } from "./types";
 
@@ -68,6 +69,13 @@ function run<K extends CommandName>(name: K, input: CommandInput<K>): Outcome {
   return outcome;
 }
 
+/** The public registration form. It needs no demo account. */
+function register(input: RegistrationSubmission): Outcome {
+  const { state, outcome } = submitRegistration(current, input);
+  if (outcome.ok) commit(state);
+  return outcome;
+}
+
 function enter(session: DemoSession): boolean {
   if (!isSessionValid(current, session)) return false;
   commit({ ...current, session });
@@ -81,6 +89,7 @@ export type DemoStore = {
   session: DemoSession | null;
   user: DemoUser | undefined;
   run: typeof run;
+  register: typeof register;
   enter: typeof enter;
   signOut: () => void;
   reset: () => void;
@@ -99,5 +108,5 @@ export function useDemo(): DemoStore {
   const state = useSyncExternalStore(subscribe, () => current, () => INITIAL);
   const isReady = useSyncExternalStore(noSubscribe, () => true, () => false);
   const session = isReady && isSessionValid(state, state.session) ? state.session : null;
-  return { state, isReady, session, user: sessionUser(state, session), run, enter, signOut, reset };
+  return { state, isReady, session, user: sessionUser(state, session), run, register, enter, signOut, reset };
 }
