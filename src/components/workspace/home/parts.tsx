@@ -26,15 +26,14 @@ export function CreateActivity({ schoolId, large }: { schoolId: string; large?: 
   return <Button asChild size={large ? "lg" : "default"} className={large ? "w-full sm:w-auto" : undefined}><Link href={`/school/${schoolId}/activities/new`}><Plus className="h-5 w-5" aria-hidden />Create activity</Link></Button>;
 }
 
-/** The person's own tasks. Shows seven, then the rest on request. */
+/** The person's own tasks for this week, seven at most. The Tasks page has the whole year. */
 export function ToDo({ schoolId, title, empty }: { schoolId: string; title: string; empty: React.ReactNode }) {
   const { tasks } = useSchoolHome(schoolId);
-  const [all, setAll] = React.useState(false);
   const { shown, total } = weekTasks(tasks);
   return (
     <Section title={title}>
-      <TaskList items={all ? tasks : shown} empty={empty} />
-      {total > shown.length && <Button variant="ghost" className="mt-2 -ml-3 text-primary" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `See all ${total}`}</Button>}
+      <TaskList items={shown} empty={empty} />
+      <p className="mt-3 text-sm"><Link href={`/school/${schoolId}/tasks`} className="font-medium text-primary hover:underline">All my tasks</Link>{total > shown.length && <span className="text-ink-muted">. {total - shown.length} more this week</span>}</p>
     </Section>
   );
 }

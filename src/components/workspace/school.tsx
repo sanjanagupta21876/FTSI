@@ -8,20 +8,19 @@ import { StatusLabel } from "@/components/shared/status-label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Table, Td } from "@/components/ui/table";
 import { can } from "@/lib/auth/permissions";
 import { OPERATING_CYCLE, PILLARS } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
 import { canWorkOnActivity } from "@/lib/workspace/selectors";
-import { ACTIVITY_TYPES, approvedPlan, workingPlan, currentProgress, cyclePosition, latestScorecard, liveSnapshot, recommendations, schoolAudit } from "@/lib/workspace/selectors";
+import { ACTIVITY_TYPES, approvedPlan, currentProgress, cyclePosition, latestScorecard, liveSnapshot, recommendations } from "@/lib/workspace/selectors";
 import { SCORECARD_QUESTIONS } from "@/lib/workspace/reference";
 import type { ActivityRecord } from "@/lib/workspace/types";
 import { QUARTERS, QUARTER_LABELS, isQuarter } from "@/lib/programme-year";
 import { ActionButton, ActionForm, BandLabel, BarList, Facts, Field, Muted, ReasonButton, Section, StatRow, score } from "@/components/shared/kit";
 import { ReportDecision, ReportFacts } from "./reviews";
 import { AddAction } from "./school-actions";
-import { IndicatorsButton, LabWeekButton, PlanForm, ReportButton, UpdateButton } from "./school-forms";
+import { IndicatorsButton, LabWeekButton, ReportButton, UpdateButton } from "./school-forms";
 import { ActivityList } from "./school-activities";
 import { useWorkspace } from "@/components/workspace/context";
 import { TrendLine } from "./trend";
@@ -76,35 +75,6 @@ export function SchoolActivity({ schoolId, id }: P & { id: string }) {
       <Section title="Activity report" action={a.status === "report_submitted" && can(session.role, "report.review") ? <ReportDecision activity={a} /> : mine && a.status === "report_due" && <ReportButton activity={a} />}>
         {a.report ? <><ReportFacts activity={a} />{a.report.reviewNote && <p className="mt-4 border-t border-border pt-3 text-sm"><span className="text-ink-muted">Mentor feedback: </span>{a.report.reviewNote}</p>}</> : <Muted>{a.status === "approved" ? `The report opens on ${formatDisplayDate(a.plannedOn)}, the planned date.` : "No report has been submitted."}</Muted>}
       </Section>
-    </div>
-  );
-}
-
-export function SchoolPlan({ schoolId }: P) {
-  const { state, session, school, run } = useSchool(schoolId);
-  const editor = school.status === "active" && can(session.role, "plan.edit");
-  const canStart = editor && !workingPlan(state, schoolId) && schoolAudit(state, schoolId)?.status === "locked";
-  const plans = state.annualPlans.filter((p) => p.schoolId === schoolId).sort((a, b) => b.version - a.version);
-  const [picked, setPicked] = React.useState("");
-  const plan = plans.find((p) => p.id === picked) ?? plans[0];
-  if (!plan) return <><PageHeader title="Year plan" actions={canStart && <ActionButton size="sm" onAction={() => run("startPlan", { schoolId })}>Start year plan</ActionButton>} /><Muted>No year plan yet. Planning starts after the readiness baseline is locked.</Muted></>;
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Year plan" description={`Version ${plan.version}. ${plan.decidedByName ? `Approved by ${plan.decidedByName} on ${formatDisplayDate(plan.decidedAt)}.` : ""}`} actions={<><StatusLabel status={plan.status} />{plan.status === "submitted" && can(session.role, "plan.decide") && <><ReasonButton label="Return" title="Return this plan?" onSubmit={(reason) => run("decidePlan", { id: plan.id, approve: false, reason })} /><ActionButton size="sm" onAction={() => run("decidePlan", { id: plan.id, approve: true })}>Approve plan</ActionButton></>}{canStart && <ActionButton size="sm" variant="secondary" onAction={() => run("startPlan", { schoolId })} onDone={() => setPicked("")}>Start a revision</ActionButton>}</>} />
-      {plan.returnReason && plan.status === "draft" && <Section title="Returned by the Principal"><p className="text-sm">{plan.returnReason}</p></Section>}
-      {plans.length > 1 && <Select aria-label="Plan version" value={plan.id} onChange={(e) => setPicked(e.target.value)} className="sm:max-w-60">{plans.map((p) => <option key={p.id} value={p.id}>Version {p.version} ({p.status})</option>)}</Select>}
-      {plan.status === "draft" && editor ? <Section title={`Edit version ${plan.version}`}><PlanForm key={plan.id} schoolId={schoolId} plan={plan} /></Section> : <>
-      <Section title="School goals"><ol className="list-decimal space-y-1 pl-5 text-sm">{plan.goals.map((g) => <li key={g}>{g}</li>)}</ol></Section>
-      <div className="grid gap-6 lg:grid-cols-2">
-        {PILLARS.map((p) => (
-          <Section key={p.number} title={p.name} description={plan.startsLaterPillars[p.number]} flush>
-            <Table caption={`${p.name} targets`} head={["Target", { label: "Suggested", right: true }, { label: "Agreed", right: true }]}>
-              {plan.targets.filter((t) => t.pillarNumber === p.number).map((t) => <tr key={t.id}><Td className="text-ink">{t.label}</Td><Td right>{t.suggestedValue}{t.unit === "%" ? "%" : ""}</Td><Td right className="font-medium text-ink">{t.agreedValue}{t.unit === "%" ? "%" : ""}</Td></tr>)}
-            </Table>
-          </Section>
-        ))}
-      </div>
-      </>}
     </div>
   );
 }

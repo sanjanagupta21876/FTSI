@@ -17,6 +17,7 @@ import { ROLE_META, isInternalRole } from "@/lib/constants/roles";
 import { can } from "@/lib/auth/permissions";
 import { addPlainDays, addWorkingDays, workingDaysLate } from "@/lib/dates";
 import { quarterEnd, quarterOf, yearShare, type Quarter } from "@/lib/programme-year";
+import { taskLists } from "./tasks";
 import type {
   ActivityRecord,
   ActivityReportRecord,
@@ -569,6 +570,16 @@ export function schoolTasks(state: WorkspaceState, session: ActingAs, schoolId: 
   }
   for (const a of state.actions.filter((x) => x.schoolId === schoolId && x.status === "open" && x.ownerId === userId))
     tasks.push({ id: a.id, title: a.title, detail: "Improvement action", href: `${base}/actions`, dueOn: a.dueOn, overdue: a.dueOn < state.today });
+
+  // The year's tasks join the same list once they are due. A page that is already on the list is not named twice.
+  const pages = new Set(tasks.map((t) => t.href.split(/[#?]/)[0]));
+  const steps = new Set<string>();
+  for (const t of taskLists(state, session, schoolId).week) {
+    const href = t.page ? `${base}/${t.page}` : `${base}/tasks#${t.id}`;
+    if ((t.page && pages.has(href)) || steps.has(t.page ?? t.id)) continue;
+    steps.add(t.page ?? t.id);
+    tasks.push({ id: t.id, title: t.title, detail: PILLARS[t.pillarNumber - 1]?.shortName ?? "Year plan", href, dueOn: t.dueOn, overdue: t.overdue });
+  }
 
   return tasks.sort(
     (a, b) => Number(!!b.overdue) - Number(!!a.overdue) || (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"),

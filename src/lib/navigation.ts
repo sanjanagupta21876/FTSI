@@ -27,6 +27,7 @@ export function getMentorNavItems(counts: { reviews?: number } = {}): NavItem[] 
 
 const SCHOOL_ITEMS: Array<Pick<NavItem, "group" | "label" | "shortLabel" | "icon"> & { page: string }> = [
   { page: "approvals", label: "Approvals", icon: "approvals" },
+  { page: "tasks", label: "My tasks", icon: "tasks" },
   { page: "audit", group: "Plan", label: "Readiness audit", icon: "audit" },
   { page: "plan", group: "Plan", label: "Year plan", icon: "plan" },
   { page: "calendar", group: "Plan", label: "Calendar", icon: "calendar" },

@@ -110,6 +110,7 @@ export interface Database {
           timezone: string;
           registered_on: string;
           launch_on: string | null;
+          activated_on: string | null;
         }
       >;
       academic_sessions: TableDef<
@@ -194,6 +195,52 @@ export interface Database {
           description: string;
         }
       >;
+      task_templates: TableDef<
+        AuditCols & {
+          version: string;
+          pillar_id: string | null;
+          task_id: string;
+          activity_code: string | null;
+          action: string;
+          output: string | null;
+          software_role: string;
+          repeats: string;
+          priority: string;
+          depends_on_advisory: string | null;
+          class_group: string | null;
+          event: string | null;
+          days_after_start: number | null;
+        }
+      >;
+      plan_steps: TableDef<
+        SchoolScopedCols & {
+          plan_id: string;
+          template_id: string;
+          occurrence: number;
+          status: "planned" | "not_this_year";
+          planned_on: string | null;
+          class_section_ids: string[];
+          teacher_id: string | null;
+          reason: string | null;
+        }
+      >;
+      school_tasks: TableDef<
+        SchoolScopedCols & {
+          session_id: string;
+          template_id: string;
+          occurrence_key: string;
+          starts_on: string;
+          due_on: string;
+          owner_id: string | null;
+          owner_chosen: boolean;
+          status: "open" | "done" | "not_needed";
+          reason: string | null;
+          closed_by_plan: boolean;
+          closed_at: string | null;
+          closed_by: string | null;
+          history: Array<{ at: string; text: string }>;
+        }
+      >;
       activity_templates: TableDef<
         AuditCols & {
           pillar_id: string;
@@ -203,6 +250,8 @@ export interface Database {
           suggested_month: number | null;
           support_level: "guide" | "assist" | "deliver";
           description: string;
+          code: string | null;
+          windows: Array<[number, number]>;
         }
       >;
       capsules: TableDef<
@@ -332,6 +381,8 @@ export interface Database {
           teacher_id: string;
           support_level: "guide" | "assist" | "deliver";
           capsule_id: string | null;
+          template_id: string | null;
+          occurrence: number | null;
           is_staff_or_parent: boolean;
           clash_override_reason: string | null;
           status:

@@ -8,7 +8,7 @@ import { createServerSupabaseClient } from "@/lib/database/server";
 import { logServerError } from "@/lib/logging";
 import { todayInIndia } from "@/lib/dates";
 import { ACTIVITY_CHECKS } from "../reference";
-import type { ActingAs, ActivityRecord, AnnualPlanRecord, InvitationRecord, PlanTargetRecord, SettingRecord, UserRecord, WorkspaceState } from "../types";
+import type { ActingAs, ActivityRecord, AnnualPlanRecord, InvitationRecord, PlanStepRecord, PlanTargetRecord, SchoolTaskRecord, SettingRecord, TaskRole, UserRecord, WorkspaceState } from "../types";
 
 export type Loaded = { state: WorkspaceState; session: ActingAs; user: UserRecord };
 
@@ -59,14 +59,16 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
 
   const [
     schools, sessions, setup, classes, clubs, leads, members, mentors, invitations, blocked, audits, answers, levels, surveys,
-    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions,
+    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions, planSteps, tasks,
   ] = await Promise.all([
     read("schools", "id"), read("academic_sessions"), read("onboarding_items"), read("class_sections"), read("club_chapters"), read("pillar_leads"),
     read("school_memberships"), read("mentor_assignments"), read("invitations"), read("blocked_dates"), read("audits"), read("audit_answers"), read("audit_levels"), read("survey_totals"),
     read("annual_plans"), read("plan_targets"), read("activities"), read("activity_sections"), read("activity_checks"), read("activity_reports"), read("evidence_items"), read("lab_period_logs"),
-    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"),
+    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"), read("plan_steps"),
+    // One school has a few hundred tasks a year. Pages about all schools need only a mentor's own open ones.
+    schoolId ? read("school_tasks") : acting.role === "mentor" ? all(db.from("school_tasks").select("*").eq("owner_id", context.userId).eq("status", "open").order("id")) : [],
   ]);
-  const [profiles, internal, notifications, questions, levelTexts, targetTemplates, requirements, capsules, registrations, log] = await Promise.all([
+  const [profiles, internal, notifications, questions, levelTexts, targetTemplates, requirements, capsules, registrations, log, stepTemplates, taskTemplates] = await Promise.all([
     all(db.from("profiles").select("id, full_name, email, phone, digest_enabled, is_active").order("id")),
     all(db.from("internal_roles").select("user_id, role").eq("is_active", true).order("id")),
     db.from("notifications").select("*").eq("user_id", context.userId).order("created_at", { ascending: false }).limit(100).then(rows),
@@ -78,6 +80,10 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
     !schoolId && (acting.role === "admin" || acting.role === "ops") ? listRegistrations() : [],
     !schoolId && (acting.role === "admin" || acting.role === "programme")
       ? db.from("audit_log").select("id, at, actor_id, school_id, action, entity").order("at", { ascending: false }).limit(50).then(rows)
+      : [],
+    schoolId ? db.from("activity_templates").select("id, code").not("code", "is", null).then(rows) : [],
+    schoolId || acting.role === "mentor"
+      ? all(db.from("task_templates").select("id, task_id, pillar_id, activity_code, action, output, software_role, priority, depends_on_advisory").order("id"))
       : [],
   ]);
 
@@ -106,6 +112,9 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
   const sectionsOf = group(activitySections, "activity_id");
   const checksOf = group(activityChecks, "activity_id");
   const reportOf = new Map(reports.map((r) => [r.activity_id, r]));
+  const stepCode = new Map(stepTemplates.map((t) => [t.id, t.code ?? ""]));
+  const stepsOf = group(planSteps, "plan_id");
+  const taskOf = new Map(taskTemplates.map((t) => [t.id, t]));
   const notesOf = group(visitNotes, "visit_id");
 
   const people = new Set([...members.map((m) => m.user_id), ...mentors.map((m) => m.mentor_id), ...internal.map((r) => r.user_id), context.userId]);
@@ -183,16 +192,31 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
               }]
             : [];
         }).sort((a, b) => a.pillarNumber - b.pillarNumber || a.key.localeCompare(b.key)),
+        steps: stepsOf(p.id).flatMap((s): PlanStepRecord[] => {
+          const code = stepCode.get(s.template_id);
+          return code ? [{ code, occurrence: s.occurrence, status: s.status, plannedOn: plain(s.planned_on), sectionIds: s.class_section_ids, teacherId: plain(s.teacher_id), reason: plain(s.reason) }] : [];
+        }),
         submittedAt: plain(p.submitted_at), decidedByName: name(p.decided_by), decidedAt: plain(p.decided_at), returnReason: plain(p.return_reason),
       }))
       .sort((a, b) => b.version - a.version),
     planSuggestions: live(suggestions).map((s) => ({ id: s.id, schoolId: s.school_id, pillarNumber: numberOf(s.pillar_id), source: s.source, text: s.text, status: s.status })),
+    tasks: live(tasks).flatMap((k): SchoolTaskRecord[] => {
+      const t = taskOf.get(k.template_id);
+      return t
+        ? [{
+            id: k.id, schoolId: k.school_id, taskId: t.task_id, occurrence: k.occurrence_key, pillarNumber: t.pillar_id ? numberOf(t.pillar_id) : 0, code: plain(t.activity_code),
+            title: t.action, output: t.output ?? "", role: t.software_role as TaskRole, priority: t.priority, dependsOn: plain(t.depends_on_advisory), startsOn: k.starts_on, dueOn: k.due_on,
+            ownerId: plain(k.owner_id), ownerChosen: k.owner_chosen, status: k.status, reason: plain(k.reason), closedByPlan: k.closed_by_plan, closedAt: plain(k.closed_at),
+            closedByName: name(k.closed_by), history: k.history,
+          }]
+        : [];
+    }),
     activities: live(activities).map((a): ActivityRecord => {
       const report = reportOf.get(a.id);
       return {
         id: a.id, schoolId: a.school_id, pillarNumber: numberOf(a.pillar_id), linkedPillars: [], type: a.type as ActivityRecord["type"],
         title: a.title, objective: a.objective, plannedOn: a.planned_on, startTime: a.start_time?.slice(0, 5) ?? "", venue: a.venue ?? "",
-        teacherId: a.teacher_id, supportLevel: a.support_level, capsule: a.capsule_id ? capsuleNumber.get(a.capsule_id) : undefined, expectedOutcome: "",
+        teacherId: a.teacher_id, supportLevel: a.support_level, stepCode: a.template_id ? stepCode.get(a.template_id) : undefined, stepOccurrence: plain(a.occurrence), capsule: a.capsule_id ? capsuleNumber.get(a.capsule_id) : undefined, expectedOutcome: "",
         sectionsCovered: sectionsOf(a.id).flatMap((s) => className.get(s.class_section_id) ?? []),
         clashOverrideReason: plain(a.clash_override_reason), status: a.status,
         checks: ACTIVITY_CHECKS.map((c) => {

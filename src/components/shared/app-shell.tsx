@@ -23,6 +23,7 @@ import {
   Inbox,
   LayoutDashboard,
   ListChecks,
+  ListTodo,
   LogOut,
   Menu,
   MessageSquareText,
@@ -56,6 +57,7 @@ export type NavIconKey =
   | "calendar"
   | "activities"
   | "approvals"
+  | "tasks"
   | "evidence"
   | "lab"
   | "actions"
@@ -80,6 +82,7 @@ const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>>
   calendar: Calendar,
   activities: Activity,
   approvals: CheckSquare,
+  tasks: ListTodo,
   evidence: ListChecks,
   lab: FlaskConical,
   actions: MessageSquareText,

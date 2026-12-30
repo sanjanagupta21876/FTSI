@@ -190,6 +190,19 @@ export type PlanTargetRecord = {
   scorecardAreaKey?: string;
 };
 
+/** A pillar step in one version of the plan. A step without a record is still to be decided. */
+export type PlanStepRecord = {
+  /** The step, such as "P3.7". */
+  code: string;
+  /** Which time in the year, for steps that happen more than once. Starts at 1. */
+  occurrence: number;
+  status: "planned" | "not_this_year";
+  plannedOn?: string;
+  sectionIds: string[];
+  teacherId?: string;
+  reason?: string;
+};
+
 export type AnnualPlanRecord = {
   id: string;
   schoolId: string;
@@ -198,10 +211,40 @@ export type AnnualPlanRecord = {
   goals: string[];
   startsLaterPillars: Record<number, string>;
   targets: PlanTargetRecord[];
+  steps: PlanStepRecord[];
   submittedAt?: string;
   decidedByName?: string;
   decidedAt?: string;
   returnReason?: string;
+};
+
+export type TaskRole = "principal" | "coordinator" | "pillar_lead" | "teacher" | "student" | "mentor" | "ftsi_admin" | "trainer";
+
+/** One of the 237 tasks of the FTSI year, as this school has it. */
+export type SchoolTaskRecord = {
+  id: string;
+  schoolId: string;
+  /** The id in the FTSI task list, such as "P1.2a". */
+  taskId: string;
+  /** Which repeat this is, such as "m06" for October. */
+  occurrence: string;
+  pillarNumber: number;
+  code?: string;
+  title: string;
+  output: string;
+  role: TaskRole;
+  priority: string;
+  dependsOn?: string;
+  startsOn: string;
+  dueOn: string;
+  ownerId?: string;
+  ownerChosen: boolean;
+  status: "open" | "done" | "not_needed";
+  reason?: string;
+  closedByPlan?: boolean;
+  closedAt?: string;
+  closedByName?: string;
+  history: Array<{ at: string; text: string }>;
 };
 
 export type ActivityCheckRecord = {
@@ -254,6 +297,9 @@ export type ActivityRecord = {
   venue: string;
   teacherId: string;
   supportLevel: "guide" | "assist" | "deliver";
+  /** The year-plan step it came from. */
+  stepCode?: string;
+  stepOccurrence?: number;
   /** Required cyber-safety capsule delivered (1 or 2). */
   capsule?: 1 | 2;
   expectedOutcome: string;
@@ -452,6 +498,7 @@ export type WorkspaceState = {
   blockedDates: BlockedDateRecord[];
   annualPlans: AnnualPlanRecord[];
   planSuggestions: PlanSuggestionRecord[];
+  tasks: SchoolTaskRecord[];
   activities: ActivityRecord[];
   evidenceRequirements: EvidenceRequirementRecord[];
   evidenceItems: EvidenceItemRecord[];

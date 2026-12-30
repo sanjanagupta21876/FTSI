@@ -32,7 +32,10 @@ import {
   sessionUser,
   workingPlan,
 } from "@/lib/workspace/selectors";
-import type { ActivityRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
+import { YEAR_STEPS } from "@/lib/workspace/plan-steps";
+import { isOfficeTask, mayClose, type TaskEvent } from "@/lib/workspace/tasks";
+import { addEventTasks, refreshTasks } from "./tasks";
+import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
 
 /** A business rule refused the command. The message is written for the person using the screen. */
 export class RuleError extends Error {}
@@ -167,6 +170,35 @@ function draftAudit(state: WorkspaceState, schoolId: string, kind?: AuditKind): 
   if (audit.status === "locked") fail("This audit is locked and can no longer be changed.");
   if (audit.status !== "draft") fail("The audit has been signed. Return it before making changes.");
   return audit;
+}
+
+export type PlanStepInput = { code: string; occurrence: number; status: "planned" | "not_this_year" | "open"; plannedOn?: string; sectionIds?: string[]; teacherId?: string; reason?: string };
+
+/** Opens the next version of the year plan. The approved one stays in force until this one is approved. */
+function newPlanVersion(ctx: Context, school: SchoolRecord): AnnualPlanRecord {
+  if (schoolAudit(ctx.state, school.id)?.status !== "locked") fail("Lock the readiness baseline before planning.");
+  if (workingPlan(ctx.state, school.id)) fail("Finish the open plan version first.");
+  const approved = approvedPlan(ctx.state, school.id);
+  const version = Math.max(0, ...ctx.state.annualPlans.filter((p) => p.schoolId === school.id).map((p) => p.version)) + 1;
+  const plan: AnnualPlanRecord = {
+    id: ctx.id("plan"), schoolId: school.id, version, status: "draft",
+    goals: approved ? [...approved.goals] : [],
+    startsLaterPillars: approved ? { ...approved.startsLaterPillars } : {},
+    targets: approved ? structuredClone(approved.targets) : makePlanTargets(),
+    steps: approved ? structuredClone(approved.steps) : [],
+  };
+  ctx.state.annualPlans.unshift(plan);
+  ctx.log(school.id, "plan.started", "annual_plans", `Year plan version ${version} started.`);
+  return plan;
+}
+
+function closableTask(ctx: Context, id: string, closed = false) {
+  const task = find(ctx.state.tasks, id, "Task");
+  ctx.school("task.close", task.schoolId);
+  if (!mayClose(ctx.session, task)) fail("Only the owner or the Coordinator can close this task.");
+  if (!closed && task.status !== "open") fail("This task is already closed.");
+  if (closed && task.status === "open") fail("This task is already open.");
+  return task;
 }
 
 export type ActivityInput = {
@@ -728,19 +760,32 @@ export const commands = {
   /* ---------------------------------------------------- year plan */
 
   startPlan(ctx: Context, input: { schoolId: string }) {
+    const plan = newPlanVersion(ctx, ctx.school("plan.edit", input.schoolId));
+    return plan.version === 1 ? "Year plan started." : `Version ${plan.version} started. The approved version stays in force until the new one is approved.`;
+  },
+
+  savePlanSteps(ctx: Context, input: { schoolId: string; steps: PlanStepInput[] }) {
     const school = ctx.school("plan.edit", input.schoolId);
-    if (schoolAudit(ctx.state, school.id)?.status !== "locked") fail("Lock the readiness baseline before planning.");
-    if (workingPlan(ctx.state, school.id)) fail("Finish the open plan version first.");
-    const approved = approvedPlan(ctx.state, school.id);
-    const version = Math.max(0, ...ctx.state.annualPlans.filter((p) => p.schoolId === school.id).map((p) => p.version)) + 1;
-    ctx.state.annualPlans.unshift({
-      id: ctx.id("plan"), schoolId: school.id, version, status: "draft",
-      goals: approved ? [...approved.goals] : [],
-      startsLaterPillars: approved ? { ...approved.startsLaterPillars } : {},
-      targets: approved ? structuredClone(approved.targets) : makePlanTargets(),
-    });
-    ctx.log(school.id, "plan.started", "annual_plans", `Year plan version ${version} started.`);
-    return approved ? `Version ${version} started. Version ${approved.version} stays in force until the new one is approved.` : "Year plan started.";
+    const open = workingPlan(ctx.state, school.id);
+    const plan = open ?? newPlanVersion(ctx, school);
+    if (plan.status !== "draft") fail("This plan is with the Principal and cannot be edited.");
+    if (!input.steps.length) fail("Choose at least one step.");
+    let blocked = 0;
+    for (const step of input.steps) {
+      if (!YEAR_STEPS.some((s) => s.code === step.code && s.occurrence === step.occurrence)) fail("Step not found.");
+      plan.steps = plan.steps.filter((s) => s.code !== step.code || s.occurrence !== step.occurrence);
+      if (step.status === "planned") {
+        const on = date(step.plannedOn ?? "", "Date");
+        if (on < school.sessionStartsOn || on > school.sessionEndsOn) fail(`The date must fall in the ${school.sessionLabel} session.`);
+        if (step.sectionIds?.some((id) => !school.classSections.some((c) => c.id === id))) fail("Class not found.");
+        plan.steps.push({ code: step.code, occurrence: step.occurrence, status: "planned", plannedOn: on, sectionIds: step.sectionIds ?? [], teacherId: step.teacherId ? ctx.owner(school.id, step.teacherId) : undefined });
+        if (blockedDateFor(ctx.state, school.id, on)) blocked += 1;
+      } else if (step.status === "not_this_year") {
+        plan.steps.push({ code: step.code, occurrence: step.occurrence, status: "not_this_year", reason: text(step.reason ?? "", "Reason", 5, 200), sectionIds: [] });
+      }
+    }
+    ctx.log(school.id, "plan.steps_saved", "annual_plans", `Year plan version ${plan.version}: ${input.steps.length} steps changed.`);
+    return `${input.steps.length === 1 ? "Step saved." : `${input.steps.length} steps saved.`}${!open && plan.version > 1 ? ` This opened version ${plan.version}. Submit it when you are ready.` : ""}${blocked ? (blocked === 1 ? " One date falls on blocked dates." : ` ${blocked} dates fall on blocked dates.`) : ""}`;
   },
 
   savePlan(ctx: Context, input: { schoolId: string; goals: string[]; targets: Record<string, number>; startsLater: Record<number, string>; submit: boolean }) {
@@ -825,6 +870,54 @@ export const commands = {
     ctx.state.blockedDates = ctx.state.blockedDates.filter((b) => b.id !== row.id);
     ctx.log(row.schoolId, "calendar.unblocked", "blocked_dates", `${row.label} removed.`);
     return "Blocked dates removed.";
+  },
+
+  /* ---------------------------------------------------------- tasks */
+
+  finishTask(ctx: Context, input: { id: string }) {
+    const task = closableTask(ctx, input.id);
+    Object.assign(task, { status: "done", reason: undefined, closedAt: ctx.now, closedByName: ctx.actor });
+    ctx.log(task.schoolId, "task.done", "school_tasks", `Task done: ${task.title}`);
+    return "Task done.";
+  },
+
+  skipTask(ctx: Context, input: { id: string; reason: string }) {
+    const task = closableTask(ctx, input.id);
+    Object.assign(task, { status: "not_needed", reason: text(input.reason, "Reason", 5, 200), closedAt: ctx.now, closedByName: ctx.actor });
+    ctx.log(task.schoolId, "task.not_needed", "school_tasks", `Task not needed: ${task.title}`);
+    return "Task marked as not needed.";
+  },
+
+  reopenTask(ctx: Context, input: { id: string }) {
+    const task = closableTask(ctx, input.id, true);
+    if (task.closedByPlan) fail("The year plan closed this task. Plan the step again to open it.");
+    Object.assign(task, { status: "open", reason: undefined, closedAt: undefined, closedByName: undefined });
+    task.history.push({ at: ctx.now, text: "Opened again" });
+    ctx.log(task.schoolId, "task.reopened", "school_tasks", `Task opened again: ${task.title}`);
+    return "Task is open again.";
+  },
+
+  changeTaskOwner(ctx: Context, input: { id: string; ownerId: string }) {
+    const task = find(ctx.state.tasks, input.id, "Task");
+    ctx.school("task.assign", task.schoolId);
+    if (task.role === "mentor" || isOfficeTask(task)) fail("This task belongs to FTSI.");
+    if (task.status !== "open") fail("This task is already closed.");
+    const owner = ctx.owner(task.schoolId, input.ownerId);
+    if (task.ownerId === owner) fail("This person already has the task.");
+    const name = (id?: string) => ctx.state.users.find((u) => u.id === id)?.fullName ?? "";
+    task.history.push({ at: ctx.now, text: task.ownerId ? `Moved from ${name(task.ownerId)} to ${name(owner)}` : `Given to ${name(owner)}` });
+    Object.assign(task, { ownerId: owner, ownerChosen: true });
+    ctx.log(task.schoolId, "task.owner_changed", "school_tasks", `Task given to ${name(owner)}: ${task.title}`);
+    ctx.notify(owner, task.title, "task_given", `/school/${task.schoolId}/tasks`);
+    return `Task given to ${name(owner)}.`;
+  },
+
+  addEventTasks(ctx: Context, input: { schoolId: string; event: TaskEvent }) {
+    const school = ctx.school("task.event", input.schoolId);
+    const added = addEventTasks(ctx.state, school, input.event);
+    if (!added) fail("These tasks were already added today.");
+    ctx.log(school.id, "task.event_added", "school_tasks", `${added} tasks added: ${input.event}.`);
+    return `${added} ${added === 1 ? "task" : "tasks"} added.`;
   },
 
   /* ----------------------------------------------------- activities */
@@ -1285,6 +1378,9 @@ export type CommandName = keyof typeof commands;
 export type CommandInput<K extends CommandName> = Parameters<(typeof commands)[K]>[1];
 export type { Outcome } from "@/lib/outcome";
 
+/** Commands that can change who has a task, or when it is due. The database does the same with triggers. */
+const REFRESH_TASKS = new Set<string>(["activateSchool", "setSchoolStatus", "setPillarLead", "decideMentor", "endMembership", "decideActivity", "decidePlan"]);
+
 /** Run one command against a private copy. A refused command leaves the original state untouched. */
 export function execute<K extends CommandName>(state: WorkspaceState, name: K, input: CommandInput<K>): { state: WorkspaceState; outcome: Outcome } {
   if (!state.session || !sessionUser(state, state.session)) return { state, outcome: { ok: false, message: "Choose a demo account first." } };
@@ -1292,6 +1388,7 @@ export function execute<K extends CommandName>(state: WorkspaceState, name: K, i
   try {
     const run = commands[name] as (ctx: Context, input: CommandInput<K>) => string;
     const message = run(new Context(draft, draft.session!), input);
+    if (REFRESH_TASKS.has(name)) for (const school of draft.schools) refreshTasks(draft, school.id, demoNow());
     return { state: draft, outcome: { ok: true, message } };
   } catch (error) {
     if (error instanceof RuleError) return { state, outcome: { ok: false, message: error.message } };

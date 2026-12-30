@@ -430,10 +430,9 @@ export function PlanForm({ schoolId, plan }: { schoolId: string; plan: AnnualPla
   const { run } = useWorkspace();
   return (
     <ActionForm
-      submitLabel="Submit to Principal"
-      extra={<Button type="submit" variant="secondary" value="draft">Save draft</Button>}
-      onSubmit={(v, intent) => run("savePlan", {
-        schoolId, goals: v.all("goal"), submit: intent !== "draft",
+      submitLabel="Save goals and targets"
+      onSubmit={(v) => run("savePlan", {
+        schoolId, goals: v.all("goal"), submit: false,
         targets: Object.fromEntries(plan.targets.map((t) => [t.key, v.number(t.key)])),
         startsLater: Object.fromEntries(PILLARS.map((p) => [p.number, v.text(`later-${p.number}`)])),
       })}
