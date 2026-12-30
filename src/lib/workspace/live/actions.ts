@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createInvitation, inviteTeachers, resendInvitation } from "@/features/invitations/server";
+import { prepareScorecard } from "./scorecard";
 import { getSessionContext } from "@/lib/auth/session";
 import { saveFailed } from "@/lib/database/save";
 import { createServerSupabaseClient } from "@/lib/database/server";
@@ -11,7 +12,7 @@ import type { Outcome } from "@/lib/outcome";
 type Client = NonNullable<Awaited<ReturnType<typeof createServerSupabaseClient>>>;
 
 /** Commands that need more than one database call. Every other command is one protected database function. */
-const SERVER_COMMANDS: Record<string, (db: Client, input: unknown) => Promise<Outcome>> = { createInvitation, resendInvitation, inviteTeachers };
+const SERVER_COMMANDS: Record<string, (db: Client, input: unknown) => Promise<Outcome>> = { createInvitation, resendInvitation, inviteTeachers, prepareScorecard };
 
 /**
  * The one live save used by the shared screens. Nothing here is trusted: the database function checks who

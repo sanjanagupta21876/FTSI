@@ -8,8 +8,8 @@ import type {
   ScorecardStatus,
 } from "@/lib/constants/pillars";
 import type { AppRole, InternalRole, SchoolRole } from "@/lib/constants/roles";
-import type { CalculatedMetric } from "@/features/scorecards/calculations";
-import type { PillarProgress } from "@/features/scorecards/pillar-progress";
+import type { CalculatedMetric, ScorecardAreaKey } from "@/features/scorecards/calculations";
+import type { PillarProgress, ProgressWeights } from "@/features/scorecards/pillar-progress";
 import type { Registration } from "@/features/registrations/types";
 import type { Quarter } from "@/lib/programme-year";
 
@@ -92,6 +92,16 @@ export type SchoolRecord = {
   classSections: ClassSectionRecord[];
   clubChapters: ClubChapterRecord[];
   pillarLeads: PillarLeadRecord[];
+  /** Up to three goals for the next session, written at the year end. */
+  nextGoals?: string[];
+  /** The goals written at the end of the last session. The new year plan starts from them. */
+  carriedGoals?: string[];
+  /** A new session was started and nobody has checked its classes and staff yet. */
+  needsYearCheck?: boolean;
+  /** Every session of this school, newest first. */
+  years?: Array<{ id: string; label: string; isOpen: boolean }>;
+  /** Set while someone reads a closed session. Nothing can be saved then. */
+  viewingYear?: string;
 };
 
 export type MentorAssignmentRecord = {
@@ -443,7 +453,14 @@ export type ScorecardSnapshotRecord = {
   metrics: CalculatedMetric[];
   pillars: PillarProgress[];
   overall: number | null;
+  /** The weighting these figures were worked out with. */
+  weights: ProgressWeights;
+  /** Where the school started and the target for the year, for each performance area. */
+  areas: Record<ScorecardAreaKey, { start: number | null; target: number | null }>;
 };
+
+/** Where the school stood before FTSI. Entered once by the Coordinator, not worked out. */
+export type StartFiguresRecord = { schoolId: string; values: Partial<Record<ScorecardAreaKey, number>>; savedByName: string };
 
 export type ScorecardRecord = {
   id: string;
@@ -534,7 +551,10 @@ export type WorkspaceState = {
   actions: ActionItemRecord[];
   recoveryPlans: RecoveryPlanRecord[];
   indicators: IndicatorCountsRecord[];
+  startFigures: StartFiguresRecord[];
   scorecards: ScorecardRecord[];
+  /** How a pillar's progress is weighted. A proposal until an administrator confirms it. */
+  weights: ProgressWeights;
   notifications: NotificationRecord[];
   auditLog: AuditLogEntryRecord[];
   settings: SettingRecord[];

@@ -64,8 +64,28 @@ export function AddAction({ schoolId, pillarNumber, title = "", source, label = 
   );
 }
 
-export function RecoveryList({ schoolId }: { schoolId: string }) {
+/** One owner, one date and one result, within 30 days. */
+export function RecoveryButton({ schoolId, pillarNumber, cause, label = "Open recovery plan" }: { schoolId: string; pillarNumber?: number; cause?: string; label?: string }) {
   const today = useToday();
+  const { run } = useWorkspace();
+  return (
+    <Modal title="Open a recovery plan" description="One owner, one date and one result, within 30 days." trigger={<Button size="sm" variant="secondary" className="no-print">{label}</Button>}>
+      {(close) => (
+        <ActionForm submitLabel="Open plan" onDone={close} onSubmit={(v) => run("createRecovery", { schoolId, pillarNumber: v.number("pillar"), cause: v.text("cause"), ownerId: v.text("ownerId"), dueOn: v.text("dueOn"), expectedResult: v.text("expected") })}>
+          <Field label="Pillar"><Select name="pillar" defaultValue={pillarNumber}>{PILLARS.map((p) => <option key={p.number} value={p.number}>{p.name}</option>)}</Select></Field>
+          <Field label="Cause"><Textarea name="cause" defaultValue={cause} /></Field>
+          <Field label="Expected result"><Textarea name="expected" /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Owner"><OwnerSelect schoolId={schoolId} name="ownerId" /></Field>
+            <Field label="Finish by"><Input type="date" name="dueOn" min={addPlainDays(today, 1)} max={addPlainDays(today, 30)} defaultValue={addPlainDays(today, 30)} /></Field>
+          </div>
+        </ActionForm>
+      )}
+    </Modal>
+  );
+}
+
+export function RecoveryList({ schoolId }: { schoolId: string }) {
   const { state, session, run } = useWorkspace();
   const plans = state.recoveryPlans.filter((r) => r.schoolId === schoolId);
   const manage = can(session.role, "recovery.manage");
@@ -74,19 +94,7 @@ export function RecoveryList({ schoolId }: { schoolId: string }) {
       title="Recovery plans"
       description="Opened when a pillar falls behind plan. Each must finish within 30 days."
       action={manage && (
-        <Modal title="Open a recovery plan" trigger={<Button size="sm" variant="secondary">Open recovery plan</Button>}>
-          {(close) => (
-            <ActionForm submitLabel="Open plan" onDone={close} onSubmit={(v) => run("createRecovery", { schoolId, pillarNumber: v.number("pillar"), cause: v.text("cause"), ownerId: v.text("ownerId"), dueOn: v.text("dueOn"), expectedResult: v.text("expected") })}>
-              <Field label="Pillar"><Select name="pillar">{PILLARS.map((p) => <option key={p.number} value={p.number}>{p.name}</option>)}</Select></Field>
-              <Field label="Cause"><Textarea name="cause" /></Field>
-              <Field label="Expected result"><Textarea name="expected" /></Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Owner"><OwnerSelect schoolId={schoolId} name="ownerId" /></Field>
-                <Field label="Finish by"><Input type="date" name="dueOn" min={addPlainDays(today, 1)} max={addPlainDays(today, 30)} defaultValue={addPlainDays(today, 21)} /></Field>
-              </div>
-            </ActionForm>
-          )}
-        </Modal>
+        <RecoveryButton schoolId={schoolId} />
       )}
     >
       {plans.length ? (

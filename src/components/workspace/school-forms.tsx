@@ -13,13 +13,11 @@ import { can } from "@/lib/auth/permissions";
 import { PILLARS } from "@/lib/constants/pillars";
 import { addPlainDays, formatDisplayDate, weekStart } from "@/lib/dates";
 import { blockedDateFor, canWorkOnActivity, sectionTotals } from "@/lib/workspace/selectors";
-import type { CommandInput } from "@/lib/workspace/commands";
 import { YEAR_STEPS, stepDefaults, stepRecord, yearStep } from "@/lib/workspace/plan-steps";
 import { ACTIVITY_CHECKS } from "@/lib/workspace/reference";
-import { ACTIVITY_TYPES, currentQuarter, approvedPlan, lastImprovement, schoolStaff } from "@/lib/workspace/selectors";
+import { ACTIVITY_TYPES, approvedPlan, lastImprovement, schoolStaff } from "@/lib/workspace/selectors";
 import { SURVEY_PARTS, SURVEY_POINTS, surveyAverage, surveyTotal } from "@/lib/constants/surveys";
 import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, SchoolRecord } from "@/lib/workspace/types";
-import { QUARTER_LABELS } from "@/lib/programme-year";
 import { ActionForm, Field, Section } from "@/components/shared/kit";
 import { StepForm } from "@/components/shared/step-form";
 import { draftValue } from "@/lib/form-draft";
@@ -481,7 +479,8 @@ export function AuditSummaryForm({ schoolId, audit }: { schoolId: string; audit:
 /* ------------------------------------------------------ plan and calendar */
 
 export function PlanForm({ schoolId, plan }: { schoolId: string; plan: AnnualPlanRecord }) {
-  const { run } = useWorkspace();
+  const { state, run } = useWorkspace();
+  const carried = state.schools.find((s) => s.id === schoolId)?.carriedGoals;
   return (
     <ActionForm
       submitLabel="Save goals and targets"
@@ -491,7 +490,7 @@ export function PlanForm({ schoolId, plan }: { schoolId: string; plan: AnnualPla
         startsLater: Object.fromEntries(PILLARS.map((p) => [p.number, v.text(`later-${p.number}`)])),
       })}
     >
-      <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium text-ink">School goals (one to three)</legend>{[0, 1, 2].map((i) => <Input key={i} name="goal" aria-label={`Goal ${i + 1}`} defaultValue={plan.goals[i]} />)}</fieldset>
+      <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium text-ink">School goals (one to three)</legend>{[0, 1, 2].map((i) => <Input key={i} name="goal" aria-label={`Goal ${i + 1}`} defaultValue={plan.goals[i] ?? (plan.goals.length ? undefined : carried?.[i])} />)}</fieldset>
       {PILLARS.map((p) => (
         <fieldset key={p.number} className="space-y-3 border-t border-border pt-4">
           <legend className="float-left mb-3 w-full text-sm font-semibold text-ink">{p.name}</legend>
@@ -523,20 +522,3 @@ export function BlockDatesButton({ school }: { school: SchoolRecord }) {
 }
 
 /* ------------------------------------------------------------- indicators */
-
-export function IndicatorsButton({ schoolId }: { schoolId: string }) {
-  const { state, run } = useWorkspace();
-  const rows = state.indicators.filter((i) => i.schoolId === schoolId).sort((a, b) => b.quarter.localeCompare(a.quarter));
-  const latest = rows[0];
-  const input = (v: { number: (n: string) => number }): CommandInput<"confirmIndicators"> => ({ schoolId, certifiedTeachers: v.number("certified"), testedPrototypes: v.number("prototypes") });
-  return (
-    <Modal title={`Confirm counts for ${QUARTER_LABELS[currentQuarter(state)]}`} description="Totals since April. They feed the live scorecard and are not covered by activity reports." trigger={<Button size="sm" variant="secondary">Confirm counts</Button>}>
-      {(close) => (
-        <ActionForm submitLabel="Confirm counts" onDone={close} onSubmit={(v) => run("confirmIndicators", input(v))}>
-          <Field label="Teachers certified"><Input type="number" min={0} name="certified" defaultValue={latest?.certifiedTeachers} /></Field>
-          <Field label="Student prototypes tested"><Input type="number" min={0} name="prototypes" defaultValue={latest?.testedPrototypes} /></Field>
-        </ActionForm>
-      )}
-    </Modal>
-  );
-}

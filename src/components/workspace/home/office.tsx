@@ -79,7 +79,7 @@ function PillarTables() {
           {rows.filter((r) => r.progress.overall !== null).map((r) => (
             <tr key={r.school.id}>
               <Td><Link href={`/school/${r.school.id}`} className="font-medium text-ink hover:text-primary hover:underline">{r.school.name}</Link></Td>
-              {r.progress.pillars.map((p) => <Td key={p.pillarNumber} right className={p.band === "needs_support" ? "bg-danger-soft font-medium text-danger" : p.band === "progressing" ? "bg-attention-soft text-attention" : "text-ink"}>{score(p.score)}</Td>)}
+              {r.progress.pillars.map((p) => <Td key={p.pillarNumber} right className={p.band === "needs_support" ? "bg-danger-soft font-medium text-danger" : p.band === "progressing" ? "bg-attention-soft text-attention" : "text-ink"}>{p.score === null ? "No data" : score(p.score)}</Td>)}
               <Td right className="font-semibold text-ink">{score(r.progress.overall)}</Td>
             </tr>
           ))}

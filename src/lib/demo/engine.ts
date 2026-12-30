@@ -9,11 +9,15 @@ import type { Outcome } from "@/lib/outcome";
 import { ROLE_META, isInternalRole, type AppRole, type SchoolRole } from "@/lib/constants/roles";
 import { addPlainDays, addWorkingDays, formatDisplayDate, formatPlainDate, parsePlainDate } from "@/lib/dates";
 import { findPersonalContact, isSafeEvidenceUrl } from "@/lib/privacy";
-import { type Quarter } from "@/lib/programme-year";
+import { QUARTERS, type Quarter } from "@/lib/programme-year";
+import type { ScorecardAreaKey } from "@/features/scorecards/calculations";
 import { DEMO_TODAY, demoNow } from "./clock";
 import { ACTIVITY_CHECKS, ONBOARDING_ITEMS, SCORECARD_QUESTIONS, makePlanTargets } from "@/lib/workspace/reference";
 import {
   ACTIVITY_TYPES,
+  AREA_DESCRIPTIONS,
+  canStartNextYear,
+  quarterStarted,
   helpThread,
   visitCounts,
   blockedDateFor,
@@ -1325,7 +1329,7 @@ export const commands = {
     if (ctx.state.recoveryPlans.some((r) => r.schoolId === school.id && r.pillarNumber === input.pillarNumber && r.status === "open")) fail("This pillar already has an open recovery plan.");
     if (date(input.dueOn, "Due date") <= DEMO_TODAY || input.dueOn > addPlainDays(DEMO_TODAY, 30)) fail("A recovery plan must finish within 30 days.");
     ctx.state.recoveryPlans.unshift({
-      id: ctx.id("rp"), schoolId: school.id, pillarNumber: input.pillarNumber, quarter: currentQuarter(ctx.state),
+      id: ctx.id("rp"), schoolId: school.id, pillarNumber: input.pillarNumber, quarter: currentQuarter(ctx.state, school),
       cause: text(input.cause, "Cause", 10, 400), ownerId: ctx.owner(school.id, input.ownerId), startsOn: DEMO_TODAY, dueOn: input.dueOn,
       expectedResult: text(input.expectedResult, "Expected result", 10, 400), status: "open",
     });
@@ -1347,18 +1351,40 @@ export const commands = {
 
   /* ----------------------------------------------------- scorecards */
 
-  confirmIndicators(ctx: Context, input: { schoolId: string; certifiedTeachers: number; testedPrototypes: number }) {
+  confirmIndicators(ctx: Context, input: { schoolId: string; quarter: Quarter; certifiedTeachers: number; testedPrototypes: number }) {
     const school = ctx.school("scorecard.prepare", input.schoolId);
-    const earlier = ctx.state.indicators.filter((i) => i.schoolId === school.id && i.quarter < currentQuarter(ctx.state));
+    const { quarter } = input;
+    if (!QUARTERS.includes(quarter) || !quarterStarted(school, quarter, DEMO_TODAY)) fail("This quarter has not started yet.");
+    if (["ready", "signed"].includes(latestScorecard(ctx.state, school.id, quarter)?.status ?? "")) fail("The scorecard is with the signatories. Return it before you change the counts.");
+    const others = ctx.state.indicators.filter((i) => i.schoolId === school.id && i.quarter !== quarter);
     const certifiedTeachers = count(input.certifiedTeachers, "Certified teachers", school.teacherCount);
     const testedPrototypes = count(input.testedPrototypes, "Tested prototypes", 500);
-    if (earlier.some((i) => i.certifiedTeachers > certifiedTeachers || i.testedPrototypes > testedPrototypes)) fail("Year-to-date counts cannot be lower than an earlier quarter.");
+    const lower = (a: { certifiedTeachers: number; testedPrototypes: number }, b: typeof a) => a.certifiedTeachers < b.certifiedTeachers || a.testedPrototypes < b.testedPrototypes;
+    const now = { certifiedTeachers, testedPrototypes };
+    if (others.some((i) => (i.quarter < quarter ? lower(now, i) : lower(i, now)))) fail("Year-to-date counts cannot be lower than an earlier quarter.");
     ctx.state.indicators = [
-      ...ctx.state.indicators.filter((i) => !(i.schoolId === school.id && i.quarter === currentQuarter(ctx.state))),
-      { schoolId: school.id, quarter: currentQuarter(ctx.state), certifiedTeachers, testedPrototypes, confirmedByName: ctx.actor },
+      ...ctx.state.indicators.filter((i) => !(i.schoolId === school.id && i.quarter === quarter)),
+      { schoolId: school.id, quarter, certifiedTeachers, testedPrototypes, confirmedByName: ctx.actor },
     ];
-    ctx.log(school.id, "indicators.confirmed", "indicators", `${currentQuarter(ctx.state).toUpperCase()} counts confirmed.`);
+    ctx.log(school.id, "indicators.confirmed", "indicators", `${quarter.toUpperCase()} counts confirmed.`);
     return "Quarter counts confirmed.";
+  },
+
+  saveStartFigures(ctx: Context, input: { schoolId: string; values: Partial<Record<ScorecardAreaKey, number>> }) {
+    const school = ctx.school("scorecard.prepare", input.schoolId);
+    if (ctx.state.scorecards.some((s) => s.schoolId === school.id && s.status === "released")) fail("Starting figures are fixed once the first scorecard is released.");
+    const areas = Object.keys(AREA_DESCRIPTIONS) as ScorecardAreaKey[];
+    const values: Partial<Record<ScorecardAreaKey, number>> = {};
+    for (const area of areas) {
+      const value = input.values[area];
+      if (value === undefined) continue;
+      const isCount = ["ai_in_teaching", "innovation_projects", "industry_engagement"].includes(area);
+      if (!Number.isFinite(value) || value < 0 || value > (isCount ? 1000 : 100)) fail("Percentages go from 0 to 100, and counts from 0 to 1000.");
+      values[area] = value;
+    }
+    ctx.state.startFigures = [...ctx.state.startFigures.filter((s) => s.schoolId !== school.id), { schoolId: school.id, values, savedByName: ctx.actor }];
+    ctx.log(school.id, "start_figures.saved", "indicators", "Starting figures saved.");
+    return "Starting figures saved.";
   },
 
   prepareScorecard(ctx: Context, input: { schoolId: string; period: Quarter }) {
@@ -1443,6 +1469,41 @@ export const commands = {
     ctx.log(school.id, "scorecard.correction", "scorecards", `${row.period.toUpperCase()} version ${row.version + 1} opened: ${reason}`);
     ctx.notifyRole(school.id, "coordinator", `Prepare the corrected ${row.period.toUpperCase()} scorecard`, "scorecard_correction", `/school/${school.id}/scorecards/${row.period}`, "high");
     return `Version ${row.version + 1} opened for correction. Version ${row.version} is preserved.`;
+  },
+
+  saveWeights(ctx: Context, input: { delivery: number; evidence: number; targets: number }) {
+    ctx.allow("setting.update");
+    const weights = { delivery: count(input.delivery, "Weight", 100), evidence: count(input.evidence, "Weight", 100), targets: count(input.targets, "Weight", 100) };
+    if (weights.delivery + weights.evidence + weights.targets !== 100) fail("The three weights must add up to 100.");
+    ctx.state.weights = { ...weights, confirmed: true };
+    ctx.log(null, "setting.updated", "app_settings", `Progress weighting: ${weights.delivery}, ${weights.evidence}, ${weights.targets}.`);
+    return "Weighting confirmed. New scorecards will use it.";
+  },
+
+  /* ------------------------------------------------------- year end */
+
+  saveNextGoals(ctx: Context, input: { schoolId: string; goals: string[] }) {
+    const school = ctx.school("year.goals", input.schoolId);
+    const goals = input.goals.filter((g) => g.trim()).map((g) => text(g, "Goal", 5, 200));
+    if (!goals.length || goals.length > 3) fail("Write one to three goals.");
+    school.nextGoals = goals;
+    ctx.log(school.id, "next_goals.saved", "academic_sessions", "Goals for next year saved.");
+    return "Goals for next year saved.";
+  },
+
+  startNextYear(ctx: Context, input: { schoolId: string; reason?: string }) {
+    const school = ctx.school("year.start", input.schoolId);
+    if (!canStartNextYear(school, DEMO_TODAY)) fail(`The next year can start from ${formatDisplayDate(addPlainDays(school.sessionEndsOn, -7))}.`);
+    return fail("Demo Mode shows one school year.");
+  },
+
+  confirmNewYear(ctx: Context, input: { schoolId: string; teacherCount: number }) {
+    const school = ctx.school("team.manage", input.schoolId);
+    if (!school.needsYearCheck) fail("The classes and staff are already checked.");
+    school.teacherCount = count(input.teacherCount, "Number of teachers", 1000);
+    delete school.needsYearCheck;
+    ctx.log(school.id, "session.checked", "academic_sessions", "Classes and staff checked.");
+    return `Thank you. The classes and staff are checked for ${school.sessionLabel}.`;
   },
 
   /* -------------------------------------------------------- account */

@@ -5,6 +5,7 @@ import { refreshTasks } from "../tasks";
 import type { AuditRecord, AuditAnswerRecord, EvidenceItemRecord, PlanStepRecord, ScorecardRecord, WorkspaceState } from "@/lib/workspace/types";
 import { getSuggestedPillarLevel } from "@/lib/constants/pillars";
 import type { Quarter } from "@/lib/programme-year";
+import { PROPOSED_WEIGHTS } from "@/features/scorecards/pillar-progress";
 import { liveSnapshot } from "@/lib/workspace/selectors";
 import { ACTIVITIES, BLOCKED_DATES, IMPROVEMENTS } from "./activities";
 import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "@/lib/workspace/reference";
@@ -148,6 +149,10 @@ export function createInitialDemoState(): WorkspaceState {
     evidenceRequirements: EVIDENCE_REQUIREMENTS,
     pillarLevelDescriptions: PILLAR_LEVELS,
     settings: structuredClone(SETTINGS),
+    weights: { ...PROPOSED_WEIGHTS },
+    startFigures: [
+      { schoolId: "sch-horizon", values: { teacher_competency: 5, student_learning: 48, cyber_safety_awareness: 0, ai_in_teaching: 0, innovation_projects: 1, lab_utilisation: 35, industry_engagement: 1 }, savedByName: "Arjun Malhotra" },
+    ],
     blockedDates: structuredClone(BLOCKED_DATES),
     activities: structuredClone(ACTIVITIES),
     mentorAssignments: [

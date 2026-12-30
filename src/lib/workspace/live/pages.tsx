@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { LiveWorkspace } from "@/components/workspace/live";
 import { NoPermissionState } from "@/components/shared/states";
@@ -26,7 +27,7 @@ export async function LiveSchool({ schoolId, page = "", children }: { schoolId: 
   const { session, permitted } = await requireSchoolAccess(schoolId);
   const role = session && permitted ? schoolRole(session, schoolId) : undefined;
   if (!session || !role || !canOpenSchoolPage(role, page)) return <NoPermissionState backHref={role ? `/school/${schoolId}` : "/workspaces"} backLabel={role ? "Back to school" : "Go to your workspaces"} />;
-  const loaded = await loadWorkspace(session, { userId: session.userId, role, schoolId }, schoolId);
+  const loaded = await loadWorkspace(session, { userId: session.userId, role, schoolId }, schoolId, (await cookies()).get("ftsi_year")?.value);
   return <LiveWorkspace {...loaded}>{children}</LiveWorkspace>;
 }
 

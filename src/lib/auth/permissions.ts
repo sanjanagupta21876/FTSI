@@ -79,6 +79,8 @@ const CAPABILITIES = {
   "visit.agree": ["principal"],
   "action.create": ["mentor", "principal", "coordinator"],
   "recovery.manage": ["mentor", "coordinator"],
+  "year.goals": ["principal", "coordinator"],
+  "year.start": ["principal", "ops"],
   "scorecard.prepare": ["coordinator"],
   "scorecard.sign": ["principal", "mentor"],
   "scorecard.release": ["programme"],
@@ -108,6 +110,7 @@ const RESTRICTED_SCHOOL_PAGES: Record<string, readonly SchoolRole[]> = {
   audit: ["principal", "coordinator", "pillar_lead"],
   lab: ["principal", "coordinator", "pillar_lead"],
   scorecards: ["principal", "coordinator", "pillar_lead"],
+  "year-end": ["principal", "coordinator", "pillar_lead"],
   plan: ["principal", "coordinator", "pillar_lead"],
 };
 

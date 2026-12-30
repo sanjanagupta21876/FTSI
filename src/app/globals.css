@@ -89,6 +89,23 @@ body {
     background: #ffffff !important;
     color: #000000 !important;
   }
+  /* Progress bars keep their colour. Page backgrounds stay white. */
+  [role="img"],
+  [role="img"] * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  /* Closer rows, so that a summary fits one sheet. */
+  .print-compact {
+    zoom: 0.82;
+  }
+  .print-compact td,
+  .print-compact th {
+    padding-block: 0.25rem !important;
+  }
+  .print-compact > * + * {
+    margin-top: 0.6rem !important;
+  }
   .no-print {
     display: none !important;
   }

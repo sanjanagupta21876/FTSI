@@ -36,6 +36,14 @@ Screens inside a school read many linked records, so they share one layer instea
 - A new rule goes in the engine and in the `cmd_` function, with a test for each.
 - A route is `isDemoMode() ? <Screen /> : <LiveSchool ...><Screen /></LiveSchool>`.
 
+## Scorecards and years
+- `src/features/scorecards/scorecard.ts` is the only place that works out a scorecard number. Each number carries the list of records behind it.
+- Preparing a scorecard runs on the server: it loads the records as the Coordinator, calls the same calculation and stores the result with `rpc_store_scorecard`. Only the service role can call that function, so no browser can send figures. The function checks the Coordinator's role and every rule again.
+- The stored `snapshot` holds the figures, the records, the starting figures, the targets and the weights. A trigger refuses any change to a released scorecard. A correction is a new version.
+- A value without records is `null` and is shown as "Not enough data". 0 is shown only when it was really counted.
+- The weights are in `settings.progress_weights`. They stay "Proposed" until an administrator confirms them.
+- "Start next year" closes the session. A trigger then refuses changes to every record of a closed session. `ftsi_year`, a cookie, only picks which closed year is shown.
+
 ## Joining
 - Invitation links hold a random token. The database keeps only its hash. A link works once and for 7 days, and sending again replaces it.
 - `invitableRoles()` and `app.can_invite()` hold the same rule. Admin invites anyone. Operations invites mentors and school staff, not other office staff. A Coordinator invites teachers and pillar leads to their own school.

@@ -1,5 +1,6 @@
 import "server-only";
 import { listRegistrations } from "@/features/registrations/queries";
+import { PROPOSED_WEIGHTS, type ProgressWeights } from "@/features/scorecards/pillar-progress";
 import type { SessionContext } from "@/lib/auth/session";
 import type { SchoolStatus } from "@/lib/constants/pillars";
 import { rows } from "@/lib/database/save";
@@ -8,7 +9,7 @@ import { createServerSupabaseClient } from "@/lib/database/server";
 import { logServerError } from "@/lib/logging";
 import { todayInIndia } from "@/lib/dates";
 import { ACTIVITY_CHECKS } from "../reference";
-import type { ActingAs, ActivityRecord, AnnualPlanRecord, InvitationRecord, PlanStepRecord, PlanTargetRecord, SchoolTaskRecord, SettingRecord, TaskRole, UserRecord, WorkspaceState } from "../types";
+import type { ActingAs, ActivityRecord, AnnualPlanRecord, InvitationRecord, PlanStepRecord, PlanTargetRecord, SchoolTaskRecord, ScorecardSnapshotRecord, SettingRecord, TaskRole, UserRecord, WorkspaceState } from "../types";
 
 export type Loaded = { state: WorkspaceState; session: ActingAs; user: UserRecord };
 
@@ -35,9 +36,10 @@ const plain = <T,>(value: T | null): T | undefined => value ?? undefined;
 
 /**
  * Reads the records the screens need, as the signed-in person. Row-level security decides what comes
- * back, so a school or record the person may not see is simply absent. Pass a school to read only that one.
+ * back, so a school or record the person may not see is simply absent. Pass a school to read only that one,
+ * and a closed session of it to read that year.
  */
-export async function loadWorkspace(context: SessionContext, acting: ActingAs, schoolId?: string): Promise<Loaded> {
+export async function loadWorkspace(context: SessionContext, acting: ActingAs, schoolId?: string, yearId?: string): Promise<Loaded> {
   const db = await createServerSupabaseClient();
   if (!db) throw new Error("Supabase is not configured.");
 
@@ -52,7 +54,7 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
     db.rpc("rpc_get_shared_settings").then((r) => rows({ data: r.data as object | null, error: r.error })),
     db.from("pillars").select("id, number").order("number").then(rows),
   ]);
-  const shared = settings as { programme_version?: { current?: string } };
+  const shared = settings as { programme_version?: { current?: string }; progress_weights?: ProgressWeights };
   const version = shared.programme_version?.current ?? "2026.2";
   const pillarNumber = new Map(pillars.map((p) => [p.id, p.number]));
   const numberOf = (id: string) => pillarNumber.get(id) ?? 0;
@@ -87,8 +89,10 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       : [],
   ]);
 
-  /** Records belong to one academic session. The screens show the open one. */
-  const current = new Map(sessions.filter((s) => s.status === "active").map((s) => [s.school_id, s]));
+  /** Records belong to one academic session. The screens show the open one, or the closed one asked for. */
+  const viewing = schoolId && yearId ? sessions.find((s) => s.id === yearId && s.status === "closed") : undefined;
+  const current = new Map(sessions.filter((s) => (viewing ? s.id === viewing.id : s.status === "active")).map((s) => [s.school_id, s]));
+  const goalsOf = new Map(sessions.map((s) => [s.id, s.next_goals]));
   const live = <T extends { school_id: string; session_id: string }>(list: T[]) => list.filter((r) => current.get(r.school_id)?.id === r.session_id);
 
   const names = new Map(profiles.map((p) => [p.id, p.full_name]));
@@ -126,7 +130,8 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       memberships: membersOf(p.id).map((m) => ({ id: m.id, schoolId: m.school_id, role: m.role, status: m.status, startsOn: m.starts_on, endsOn: m.ends_on })),
     }));
 
-  const today = todayInIndia();
+  // A closed year is shown as it stood on its last day.
+  const today = viewing && viewing.ends_on < todayInIndia() ? viewing.ends_on : todayInIndia();
   const now = new Date().toISOString();
   const invitationStatus = (i: (typeof invitations)[number]): InvitationRecord["status"] =>
     i.accepted_at ? "accepted" : i.revoked_at ? "revoked" : i.expires_at <= now ? "expired" : i.sent_at ? "pending" : "prepared";
@@ -140,9 +145,12 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       const session = current.get(s.id);
       return {
         id: s.id, name: s.name, board: s.board, city: s.city, state: s.state, udiseCode: s.udise_code ?? "",
-        status: s.status as SchoolStatus, registeredOn: s.registered_on, launchOn: plain(s.launch_on),
+        status: viewing ? "closed" : (s.status as SchoolStatus), registeredOn: s.registered_on, launchOn: plain(s.launch_on),
         sessionLabel: session?.label ?? "", sessionStartsOn: session?.starts_on ?? today, sessionEndsOn: session?.ends_on ?? today,
         teacherCount: session?.teacher_count ?? 0,
+        nextGoals: session?.next_goals ?? [], carriedGoals: (session?.previous_id && goalsOf.get(session.previous_id)) || [],
+        needsYearCheck: !viewing && !!session?.previous_id && !session.checked_at, viewingYear: viewing?.label,
+        years: sessions.filter((y) => y.school_id === s.id && y.status !== "planned").sort((a, b) => b.starts_on.localeCompare(a.starts_on)).map((y) => ({ id: y.id, label: y.label, isOpen: y.status === "active" })),
         studentCount: classesOf(s.id).reduce((n, c) => n + c.girls_count + c.boys_count, 0),
         onboardingItems: setupOf(s.id).map((i) => ({
           id: i.id, schoolId: s.id, key: i.key, label: i.label, isMandatory: i.is_mandatory, status: i.status,
@@ -268,12 +276,18 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       id: r.id, schoolId: r.school_id, pillarNumber: numberOf(r.pillar_id), quarter: r.quarter, cause: r.cause, ownerId: r.owner_id, startsOn: r.starts_on, dueOn: r.due_on,
       expectedResult: r.expected_result, status: r.status, actualResult: plain(r.actual_result),
     })),
-    indicators: indicatorCounts(live(indicators), name),
+    indicators: indicatorCounts(live(indicators).flatMap((i) => (i.quarter === "start" ? [] : [{ ...i, quarter: i.quarter }])), name),
+    startFigures: [...current.keys()].flatMap((id) => {
+      const rows = live(indicators).filter((i) => i.school_id === id && i.quarter === "start");
+      return rows.length ? [{ schoolId: id, values: Object.fromEntries(rows.map((r) => [r.key, Number(r.numerator)])), savedByName: name(rows[0]!.confirmed_by) ?? "" }] : [];
+    }),
+    weights: shared.progress_weights ?? PROPOSED_WEIGHTS,
     scorecards: live(scorecards).flatMap((s) =>
       s.period === "start"
         ? []
         : [{
             id: s.id, schoolId: s.school_id, period: s.period, version: s.version, status: s.status, answers: (s.answers ?? {}) as Record<string, string>,
+            snapshot: (s.snapshot ?? undefined) as ScorecardSnapshotRecord | undefined, preparedByName: name(s.prepared_by),
             principalSignedByName: name(s.principal_signed_by), principalSignedAt: plain(s.principal_signed_at), mentorSignedByName: name(s.mentor_signed_by), mentorSignedAt: plain(s.mentor_signed_at),
             releasedByName: name(s.released_by), releasedAt: plain(s.released_at), returnReason: plain(s.return_reason), correctionReason: plain(s.correction_reason),
           }],

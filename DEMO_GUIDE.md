@@ -56,6 +56,7 @@ The demo date is fixed at 28 December 2026 so due dates always match the sample 
 
 ## Limits
 
-- Most screens work only in Demo Mode. They are not connected to the live database yet.
+- The same screens work with a live database. Demo Mode keeps everything in this browser and never saves to it.
+- Demo Mode shows one school year, so the next year cannot be started in it.
 - Invitation acceptance is simulated and labelled as such. A school in onboarding shows its Coordinator the "Set up your school" page.
 - The pillar percentage weights (activities 40, evidence 30, targets 30) are a proposal for Merapath to confirm.

@@ -323,7 +323,7 @@ export function BandLabel({ band }: { band: ProgressBand }) {
   return <Badge variant={BANDS[band].variant}>{BANDS[band].label}</Badge>;
 }
 
-export const score = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${Math.round(value)}%`);
+export const score = (value: number | null | undefined) => (value === null || value === undefined ? "Not enough data" : `${Math.round(value)}%`);
 
 /** Single-hue progress bar. The number beside it carries the value. */
 export function Bar({ value, label }: { value: number | null; label: string }) {
@@ -335,7 +335,7 @@ export function Bar({ value, label }: { value: number | null; label: string }) {
   );
 }
 
-export function BarList({ items }: { items: Array<{ label: string; value: number | null; note?: React.ReactNode; href?: string }> }) {
+export function BarList({ items }: { items: Array<{ label: string; value: number | null; note?: React.ReactNode; href?: string; extra?: React.ReactNode }> }) {
   return (
     <ul className="space-y-3.5">
       {items.map((i) => (
@@ -343,11 +343,12 @@ export function BarList({ items }: { items: Array<{ label: string; value: number
           <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
             {i.href ? <Link href={i.href} className="font-medium text-ink hover:text-primary hover:underline">{i.label}</Link> : <span className="font-medium text-ink">{i.label}</span>}
             <span className="shrink-0 text-right tabular-nums text-ink">
-              {score(i.value)}
-              {i.note && <span className="ml-2 text-xs text-ink-muted">{i.note}</span>}
+              {i.value === null ? <span className="text-xs text-ink-muted">Not enough data</span> : score(i.value)}
+              {i.value !== null && i.note && <span className="ml-2 text-xs text-ink-muted">{i.note}</span>}
             </span>
           </div>
           <Bar value={i.value} label={i.label} />
+          {i.extra}
         </li>
       ))}
     </ul>

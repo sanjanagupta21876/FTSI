@@ -63,11 +63,30 @@ export function AdminScorecards() {
   );
 }
 
-export function AdminSettings() {
+/** The weights behind every pillar score. They are a proposal until someone saves them here. */
+function Weighting() {
   const { state, run } = useWorkspace();
+  const w = state.weights;
+  return (
+    <Section title={w.confirmed ? "Progress weighting" : "Proposed weighting"} description="How a pillar's score is made. The three weights add up to 100. A prepared scorecard keeps the weights it was made with.">
+      <ActionForm key={`${w.delivery}-${w.evidence}-${w.targets}`} submitLabel={w.confirmed ? "Save weighting" : "Confirm weighting"} onSubmit={(v) => run("saveWeights", { delivery: v.number("delivery"), evidence: v.number("evidence"), targets: v.number("targets") })}>
+        {!w.confirmed && <p className="text-sm text-ink">Schools see the words “Proposed weighting” until you confirm.</p>}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Activities"><Input type="number" inputMode="numeric" min={0} max={100} name="delivery" defaultValue={w.delivery} /></Field>
+          <Field label="Evidence"><Input type="number" inputMode="numeric" min={0} max={100} name="evidence" defaultValue={w.evidence} /></Field>
+          <Field label="Targets"><Input type="number" inputMode="numeric" min={0} max={100} name="targets" defaultValue={w.targets} /></Field>
+        </div>
+      </ActionForm>
+    </Section>
+  );
+}
+
+export function AdminSettings() {
+  const { state, run, isDemo } = useWorkspace();
   return (
     <div className="max-w-4xl space-y-6">
       <PageHeader title="Settings" description="Programme rules used across every school." />
+      <Weighting />
       <Section title="Programme rules" flush>
         <ul className="divide-y divide-border">
           {state.settings.map((s) => (
@@ -77,7 +96,7 @@ export function AdminSettings() {
                 <p className="text-xs text-ink-muted">{s.description}</p>
                 <p className="mt-1.5 text-sm text-ink">{s.value}</p>
               </div>
-              {s.key === "programme_version" ? (
+              {isDemo && s.key === "programme_version" ? (
                 <Modal title={`Change ${s.label.toLowerCase()}`} trigger={<Button size="sm" variant="secondary">Change</Button>}>
                   {(close) => (
                     <ActionForm submitLabel="Save setting" onDone={close} onSubmit={(v) => run("updateSetting", { key: s.key, value: v.text("value") })}>
@@ -85,7 +104,7 @@ export function AdminSettings() {
                     </ActionForm>
                   )}
                 </Modal>
-              ) : <Badge variant="neutral">Fixed in Release 1</Badge>}
+              ) : <Badge variant="neutral">Fixed</Badge>}
             </li>
           ))}
         </ul>

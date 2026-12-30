@@ -49,6 +49,7 @@ Student media must remain in the school's own drive and be referenced via a veri
    - `supabase/migrations/202612300010_year_plan_and_tasks.sql`
    - `supabase/migrations/202612300011_activities_and_reports.sql`
    - `supabase/migrations/202612300012_support_and_reminders.sql`
+   - `supabase/migrations/202612300013_scorecards_and_year_end.sql`
    - `supabase/seed/001_reference_data.sql`
    - `supabase/seed/002_toolkit_2026_2.sql`
    - `supabase/seed/003_year_2026_2.sql`

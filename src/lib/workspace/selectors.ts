@@ -1,31 +1,17 @@
-import {
-  calculateCountMetric,
-  calculateRatioMetric,
-  calculateWeightedQuizAverage,
-  isPillarBehind,
-  type CalculatedMetric,
-  type ScorecardAreaKey,
-} from "@/features/scorecards/calculations";
-import {
-  calculateOverallProgress,
-  calculatePillarProgress,
-  type PillarProgress,
-} from "@/features/scorecards/pillar-progress";
 import { currentStage, stageName } from "@/features/schools/stages";
 import { IMPLEMENTATION_STAGES, PILLARS, type StageKey } from "@/lib/constants/pillars";
 import { ROLE_META, isInternalRole } from "@/lib/constants/roles";
 import { can } from "@/lib/auth/permissions";
-import { addPlainDays, addWorkingDays, formatDisplayDate, workingDaysLate } from "@/lib/dates";
-import { quarterEnd, quarterOf, yearShare, type Quarter } from "@/lib/programme-year";
+import { formatDisplayDate } from "@/lib/dates";
+import { behindPillars } from "@/features/scorecards/scorecard";
+import { acceptedActivities, activityReportDue, approvedPlan, reportDaysLate } from "./records";
 import { taskLists } from "./tasks";
 import type {
   ActivityRecord,
-  ActivityReportRecord,
   AnnualPlanRecord,
   AuditKind,
   BlockedDateRecord,
   SchoolRecord,
-  ScorecardSnapshotRecord,
   ActingAs,
   EvidenceItemRecord,
   ImprovementRecord,
@@ -33,7 +19,10 @@ import type {
   UserRecord,
 } from "./types";
 
-export const currentQuarter = (state: WorkspaceState): Quarter => quarterOf(state.today);
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export * from "./records";
+export * from "@/features/scorecards/scorecard";
 
 /* ----------------------------------------------------------------- access */
 
@@ -132,10 +121,6 @@ export function canStartMarchReview(state: WorkspaceState, school: SchoolRecord)
   return state.today >= `${school.sessionEndsOn.slice(0, 4)}-03-01` && schoolAudit(state, school.id)?.status === "locked" && !schoolAudit(state, school.id, "endline");
 }
 
-export function approvedPlan(state: WorkspaceState, schoolId: string): AnnualPlanRecord | undefined {
-  return state.annualPlans.find((p) => p.schoolId === schoolId && p.status === "approved");
-}
-
 /** Draft or submitted version, when one exists alongside (or before) the approved plan. */
 export function workingPlan(state: WorkspaceState, schoolId: string): AnnualPlanRecord | undefined {
   return state.annualPlans.find(
@@ -143,271 +128,7 @@ export function workingPlan(state: WorkspaceState, schoolId: string): AnnualPlan
   );
 }
 
-export type AcceptedActivity = ActivityRecord & { report: ActivityReportRecord };
-
-export function acceptedActivities(state: WorkspaceState, schoolId: string, until = state.today) {
-  return state.activities.filter(
-    (a): a is AcceptedActivity =>
-      a.schoolId === schoolId &&
-      a.status === "accepted" &&
-      a.report?.status === "accepted" &&
-      a.report.conductedOn <= until,
-  );
-}
-
-const COMMITTED = new Set(["approved", "report_due", "report_submitted", "accepted"]);
-
-export function schoolHolidays(state: WorkspaceState, schoolId: string) {
-  return state.blockedDates.filter((b) => b.schoolId === schoolId && b.kind === "holiday");
-}
-
-/** Working days the report is late, or 0 when it is on time or not yet required. */
-export function reportDaysLate(state: WorkspaceState, activity: ActivityRecord, dueOn: string): number {
-  if (activity.status !== "report_due") return 0;
-  return workingDaysLate(dueOn, state.today, schoolHolidays(state, activity.schoolId));
-}
-
-/* -------------------------------------------------------------- scorecard */
-
-/** Seven performance areas, year to date at the end of `quarter`. */
-export function computeMetrics(state: WorkspaceState, schoolId: string, quarter: Quarter): CalculatedMetric[] {
-  const school = state.schools.find((s) => s.id === schoolId);
-  const until = quarterEnd(quarter, school?.sessionStartsOn ?? state.today);
-  const accepted = acceptedActivities(state, schoolId, until);
-  const counts = state.indicators
-    .filter((i) => i.schoolId === schoolId && i.quarter <= quarter)
-    .sort((a, b) => b.quarter.localeCompare(a.quarter))[0];
-
-  const eligible = (school?.classSections ?? [])
-    .filter((c) => c.grade >= 6)
-    .map((c) => `${c.grade}${c.section}`);
-  const covered = (capsule: 1 | 2) =>
-    new Set(accepted.filter((a) => a.capsule === capsule).flatMap((a) => a.sectionsCovered));
-  const first = covered(1);
-  const second = covered(2);
-  const completeSections = eligible.filter((s) => first.has(s) && second.has(s)).length;
-
-  const labs = state.labLogs.filter((l) => l.schoolId === schoolId && l.weekStartsOn <= until);
-
-  return [
-    calculateRatioMetric("teacher_competency", "Teacher competency", counts?.certifiedTeachers ?? 0, school?.teacherCount ?? 0),
-    calculateWeightedQuizAverage(
-      accepted.flatMap((a) =>
-        a.report.quizAverage !== undefined && a.report.quizRespondents
-          ? [{ quizAverage: a.report.quizAverage, quizRespondents: a.report.quizRespondents }]
-          : [],
-      ),
-    ),
-    calculateRatioMetric("cyber_safety_awareness", "Cyber-safety awareness", completeSections, eligible.length),
-    calculateCountMetric("ai_in_teaching", "AI in teaching", accepted.filter((a) => a.type === "ai_lesson").length),
-    calculateCountMetric("innovation_projects", "Innovation projects", counts?.testedPrototypes ?? 0),
-    calculateRatioMetric(
-      "lab_utilisation",
-      "Lab utilisation",
-      labs.reduce((sum, l) => sum + l.used, 0),
-      labs.reduce((sum, l) => sum + l.timetabled, 0),
-    ),
-    calculateCountMetric(
-      "industry_engagement",
-      "Industry engagement",
-      accepted.filter((a) => ["visit", "expert_talk", "mentor_session"].includes(a.type)).length,
-    ),
-  ];
-}
-
-export const AREA_DESCRIPTIONS: Record<ScorecardAreaKey, string> = {
-  teacher_competency: "Certified teachers ÷ all teachers",
-  student_learning: "Quiz average weighted by respondents",
-  cyber_safety_awareness: "Sections that completed both capsules ÷ eligible sections",
-  ai_in_teaching: "Accepted AI lessons",
-  innovation_projects: "Projects with a tested prototype",
-  lab_utilisation: "Lab periods used ÷ timetabled",
-  industry_engagement: "Accepted visits, talks and mentor sessions",
-};
-
-/**
- * Plan targets that can be compared with a performance area in the same unit. Annual totals are
- * scaled to the quarter; lab utilisation is a rate, so it keeps its full target.
- */
-export function areaTargets(plan: AnnualPlanRecord | undefined, quarter: Quarter) {
-  const value = (key: string) => plan?.targets.find((t) => t.key === key)?.agreedValue ?? 0;
-  const share = yearShare(quarter);
-  const targets: Array<{ pillars: number[]; area: ScorecardAreaKey; target: number }> = [
-    { pillars: [1, 2], area: "teacher_competency", target: value("p1_teachers_certified") * share },
-    { pillars: [2], area: "cyber_safety_awareness", target: value("p2_students_capsules") * share },
-    { pillars: [3], area: "lab_utilisation", target: value("p3_lab_utilisation") },
-    { pillars: [3], area: "innovation_projects", target: value("p3_tested_prototypes") * share },
-    { pillars: [5], area: "industry_engagement", target: (value("p5_industry_visits") + value("p5_expert_talks")) * share },
-  ];
-  return targets;
-}
-
-export function computePillars(state: WorkspaceState, schoolId: string, quarter: Quarter): PillarProgress[] {
-  const school = state.schools.find((s) => s.id === schoolId);
-  const end = quarterEnd(quarter, school?.sessionStartsOn ?? state.today);
-  const until = end < state.today ? end : state.today;
-  const metrics = computeMetrics(state, schoolId, quarter);
-  const plan = approvedPlan(state, schoolId);
-  const targets = areaTargets(plan, quarter);
-  const accepted = acceptedActivities(state, schoolId, until);
-
-  return PILLARS.map(({ number }) => {
-    const requirements = state.evidenceRequirements.filter((r) => r.pillarNumber === number);
-    const acceptedEvidence = requirements.filter((r) =>
-      state.evidenceItems.some(
-        (e) =>
-          e.schoolId === schoolId &&
-          e.requirementId === r.id &&
-          e.status === "accepted" &&
-          e.evidenceOn <= until,
-      ),
-    ).length;
-    return calculatePillarProgress({
-      pillarNumber: number,
-      acceptedActivities: accepted.filter((a) => a.pillarNumber === number).length,
-      plannedActivities: state.activities.filter(
-        (a) =>
-          a.schoolId === schoolId &&
-          a.pillarNumber === number &&
-          COMMITTED.has(a.status) &&
-          a.plannedOn <= until,
-      ).length,
-      acceptedEvidence,
-      // Nothing is expected before the year plan is approved.
-      expectedEvidence: plan ? Math.max(1, Math.round(requirements.length * yearShare(quarter))) : 0,
-      targets: plan
-        ? targets
-            .filter((t) => t.pillars.includes(number))
-            .map((t) => {
-              const metric = metrics.find((m) => m.areaKey === t.area)!;
-              return { label: metric.label, value: metric.value, target: t.target, unit: metric.unit };
-            })
-        : [],
-    });
-  });
-}
-
-export function liveSnapshot(state: WorkspaceState, schoolId: string, quarter: Quarter): ScorecardSnapshotRecord {
-  const pillars = computePillars(state, schoolId, quarter);
-  return {
-    capturedAt: "",
-    metrics: computeMetrics(state, schoolId, quarter),
-    pillars,
-    overall: calculateOverallProgress(pillars),
-  };
-}
-
-/** Latest version for a period. Older versions stay in state as history. */
-export function latestScorecard(state: WorkspaceState, schoolId: string, period: Quarter) {
-  return state.scorecards
-    .filter((s) => s.schoolId === schoolId && s.period === period)
-    .sort((a, b) => b.version - a.version)[0];
-}
-
-/** Current programme-to-date position of a school, always calculated live. */
-export function currentProgress(state: WorkspaceState, schoolId: string): ScorecardSnapshotRecord {
-  return liveSnapshot(state, schoolId, currentQuarter(state));
-}
-
-/* ------------------------------------------------- strengths and actions */
-
-export type Recommendation = {
-  pillarNumber: number;
-  severity: "high" | "medium";
-  gap: string;
-  action: string;
-};
-
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-export function recommendations(
-  state: WorkspaceState,
-  schoolId: string,
-  pillars: PillarProgress[],
-): Recommendation[] {
-  return pillars
-    .filter((p) => p.score !== null && p.score < 75)
-    .sort((a, b) => (a.score ?? 0) - (b.score ?? 0))
-    .map((p) => {
-      const meta = PILLARS[p.pillarNumber - 1]!;
-      const parts = (["delivery", "evidence", "targets"] as const)
-        .filter((k) => p.components[k] !== null)
-        .sort((a, b) => (p.components[a] ?? 0) - (p.components[b] ?? 0));
-      const severity = (p.score ?? 0) < 50 ? "high" : "medium";
-      const weakest = parts[0];
-      if (weakest === "delivery") {
-        const open = p.plannedActivities - p.acceptedActivities;
-        return {
-          pillarNumber: p.pillarNumber,
-          severity,
-          gap: `${p.acceptedActivities} of ${count(p.plannedActivities, "planned activity", "planned activities")} accepted`,
-          action: `Complete and report the ${count(open, "open activity", "open activities")} in ${meta.shortName}, then obtain mentor acceptance.`,
-        };
-      }
-      if (weakest === "targets") {
-        const furthest = [...p.targets]
-          .filter((t) => t.target > 0)
-          .sort((a, b) => (a.value ?? 0) / a.target - (b.value ?? 0) / b.target)[0]!;
-        const unit = furthest.unit === "%" ? "%" : "";
-        const show = (n: number) => `${Number(n.toFixed(1))}${unit}`;
-        return {
-          pillarNumber: p.pillarNumber,
-          severity,
-          gap: `${furthest.label} is ${show(furthest.value ?? 0)} against ${show(furthest.target)} expected by now`,
-          action: `Agree a dated plan to raise ${furthest.label.toLowerCase()} to the quarter target.`,
-        };
-      }
-      const missing = state.evidenceRequirements.filter(
-        (r) =>
-          r.pillarNumber === p.pillarNumber &&
-          !state.evidenceItems.some(
-            (e) => e.schoolId === schoolId && e.requirementId === r.id && e.status === "accepted",
-          ),
-      );
-      return {
-        pillarNumber: p.pillarNumber,
-        severity,
-        gap: `${p.acceptedEvidence} of ${count(p.expectedEvidence, "evidence item")} expected by now accepted`,
-        action: missing[0]
-          ? `Submit “${missing[0].label}” and obtain mentor acceptance.`
-          : `Close the remaining ${meta.shortName} evidence reviews.`,
-      };
-    });
-}
-
-/** Blueprint Section 7.6 behind-plan flags for the current quarter. */
-export function behindPillars(state: WorkspaceState, schoolId: string) {
-  const plan = approvedPlan(state, schoolId);
-  if (!plan) return [];
-  const metrics = computeMetrics(state, schoolId, currentQuarter(state));
-  const targets = areaTargets(plan, currentQuarter(state));
-  return PILLARS.flatMap(({ number }) => {
-    const late = state.activities.filter(
-      (a) =>
-        a.schoolId === schoolId &&
-        a.pillarNumber === number &&
-        reportDaysLate(state, a, activityReportDue(state, a)) > 5,
-    ).length;
-    const reasons = new Set<string>();
-    if (late >= 2) isPillarBehind({ reportsOverFiveWorkingDaysLate: late, actualScoreValue: null, quarterTargetValue: null }).reasons.forEach((r) => reasons.add(r));
-    for (const t of targets.filter((x) => x.pillars.includes(number))) {
-      const metric = metrics.find((m) => m.areaKey === t.area)!;
-      const flag = isPillarBehind({ reportsOverFiveWorkingDaysLate: 0, actualScoreValue: metric.value, quarterTargetValue: t.target });
-      if (flag.behind) reasons.add(`${metric.label} is below 80% of the quarter target.`);
-    }
-    return reasons.size ? [{ pillarNumber: number, reasons: [...reasons] }] : [];
-  });
-}
-
 /* ------------------------------------------------------------ activities */
-
-/** Report deadline: three working days after delivery. A returned report keeps its first deadline. */
-export function activityReportDue(state: WorkspaceState, activity: ActivityRecord): string {
-  return (
-    activity.report?.dueOn ??
-    addWorkingDays(activity.plannedOn, 3, schoolHolidays(state, activity.schoolId))
-  );
-}
 
 export const ACTIVITY_TYPES: Record<ActivityRecord["type"], { label: string; pillars: number[] }> = {
   ai_lesson: { label: "AI lesson", pillars: [1] },
@@ -689,6 +410,8 @@ export function schoolProblems(state: WorkspaceState, schoolId: string, limit = 
   const base = `/school/${schoolId}`;
   const w = schoolWorkload(state, schoolId);
   const rows: Problem[] = [];
+  const school = state.schools.find((s) => s.id === schoolId);
+  if (school?.needsYearCheck) rows.push({ id: "year", title: `Check classes and staff for ${school.sessionLabel}`, detail: "They were copied from last year.", href: `${base}/team` });
   if (w.reportsOverdue) rows.push({ id: "reports", title: `${count(w.reportsOverdue, "activity report")} overdue`, detail: "Reports are due three working days after an activity.", href: `${base}/activities` });
   if (w.overdueActions) rows.push({ id: "actions", title: `${count(w.overdueActions, "improvement action")} overdue`, detail: "Agree a new date or close it.", href: `${base}/actions` });
   for (const b of behindPillars(state, schoolId))
@@ -697,7 +420,6 @@ export function schoolProblems(state: WorkspaceState, schoolId: string, limit = 
   return rows.slice(0, limit);
 }
 
-/** The single best reason for a mentor to open a school now, and what to do there. */
 /** A pillar's activities in the month of a visit: how many were agreed, and how many were done and reported. */
 export function visitCounts(state: WorkspaceState, schoolId: string, month: string, pillarNumber: number) {
   const rows = state.activities.filter((a) => a.schoolId === schoolId && a.pillarNumber === pillarNumber && a.plannedOn.slice(0, 7) === month.slice(0, 7) && !["draft", "submitted", "cancelled"].includes(a.status));
@@ -731,6 +453,7 @@ export function reviewQueue(state: WorkspaceState, session: ActingAs): ReviewIte
   ].sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** The single best reason for a mentor to open a school now, and what to do there. */
 export function mentorNextAction(state: WorkspaceState, schoolId: string): { reason: string; action: string; href: string } {
   const own = `/mentor/schools/${schoolId}`;
   const w = schoolWorkload(state, schoolId);
@@ -843,9 +566,4 @@ export function sectionTotals(school: SchoolRecord, sections: string[]) {
     girls: rows.reduce((sum, c) => sum + c.girlsCount, 0),
     boys: rows.reduce((sum, c) => sum + c.boysCount, 0),
   };
-}
-
-/** A quarter can be prepared once it has entered its final week. */
-export function canPrepareQuarter(school: SchoolRecord, quarter: Quarter, today: string): boolean {
-  return addPlainDays(quarterEnd(quarter, school.sessionStartsOn), -7) <= today;
 }

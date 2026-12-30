@@ -116,6 +116,12 @@ export interface Database {
       academic_sessions: TableDef<
         SchoolScopedCols & {
           label: string;
+          next_goals: string[];
+          previous_id: string | null;
+          checked_at: string | null;
+          checked_by: string | null;
+          closed_at: string | null;
+          closed_reason: string | null;
           starts_on: string;
           ends_on: string;
           status: "planned" | "active" | "closed";
@@ -564,7 +570,7 @@ export interface Database {
       indicator_entries: TableDef<
         SchoolScopedCols & {
           session_id: string;
-          quarter: "q1" | "q2" | "q3" | "q4";
+          quarter: "start" | "q1" | "q2" | "q3" | "q4";
           key: string;
           numerator: number;
           denominator: number | null;
@@ -579,6 +585,9 @@ export interface Database {
           period: "start" | "q1" | "q2" | "q3" | "q4";
           version: number;
           status: "draft" | "ready" | "signed" | "released";
+          snapshot: Json | null;
+          prepared_by: string | null;
+          prepared_at: string | null;
           answers: Json;
           return_reason: string | null;
           correction_reason: string | null;
@@ -697,6 +706,7 @@ export interface Database {
       rpc_add_registration_note: { Args: { p_id: string; p_text: string }; Returns: undefined };
       rpc_set_registration_status: { Args: { p_id: string; p_status: string; p_reason?: string }; Returns: undefined };
       rpc_approve_registration: { Args: { p_id: string; p_is_different_school: boolean }; Returns: string };
+      rpc_store_scorecard: { Args: { p_actor: string; p: Json }; Returns: string };
       rpc_run_daily: { Args: Record<string, never>; Returns: Json };
       rpc_claim_digests: { Args: { p_limit: number }; Returns: Array<{ user_id: string; email: string; full_name: string; ids: string[]; items: Array<{ title: string; path: string }> }> };
       rpc_release_digest: { Args: { p_ids: string[] }; Returns: undefined };

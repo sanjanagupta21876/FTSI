@@ -35,6 +35,7 @@ const SCHOOL_ITEMS: Array<Pick<NavItem, "group" | "label" | "shortLabel" | "icon
   { page: "lab", group: "Do", label: "Lab use", icon: "lab" },
   { page: "evidence", group: "Prove", label: "Evidence", icon: "evidence" },
   { page: "scorecards", group: "Prove", label: "Scorecards", icon: "scorecards" },
+  { page: "year-end", group: "Prove", label: "Year end", icon: "year-end" },
   { page: "actions", group: "School", label: "Mentor and actions", icon: "actions" },
   { page: "team", group: "School", label: "Team and classes", icon: "team" },
 ];

@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Award,
+  GraduationCap,
   Bell,
   Building2,
   Calendar,
@@ -48,6 +49,7 @@ export type NavIconKey =
   | "mentors"
   | "users"
   | "scorecards"
+  | "year-end"
   | "settings"
   | "audit-log"
   | "reviews"
@@ -73,6 +75,7 @@ const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>>
   mentors: UserCheck,
   users: Users,
   scorecards: Award,
+  "year-end": GraduationCap,
   settings: Settings,
   "audit-log": History,
   reviews: FileCheck2,
