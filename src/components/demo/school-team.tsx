@@ -4,13 +4,15 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { PillarMark } from "@/components/shared/pillar-mark";
 import { Table, Td } from "@/components/ui/table";
+import { Tabs } from "@/components/ui/tabs";
 import { can } from "@/lib/auth/permissions";
 import { PILLARS } from "@/lib/constants/pillars";
 import { ROLE_META } from "@/lib/constants/roles";
 import { activeMentorId } from "@/lib/demo/selectors";
 import type { DemoSchool } from "@/lib/demo/types";
-import { ActionForm, Field, Section, announce } from "@/components/shared/kit";
+import { ActionForm, ConfirmButton, Field, Section } from "@/components/shared/kit";
 import { AddClubButton, PillarLeadButton } from "./school-forms";
 import { useDemoSession } from "./shell";
 
@@ -39,7 +41,7 @@ export function ClassSections({ school, canEdit }: { school: DemoSchool; canEdit
       <Table caption="Class sections" empty="No class sections yet." head={["Class", { label: "Girls", right: true }, { label: "Boys", right: true }, { label: "Total", right: true }, ...(canEdit ? [{ label: "Action", right: true }] : [])]}>
         {school.classSections.map((c) => (
           <tr key={c.id}><Td className="font-medium text-ink">{c.grade}{c.section}</Td><Td right>{c.girlsCount}</Td><Td right>{c.boysCount}</Td><Td right>{c.girlsCount + c.boysCount}</Td>
-            {canEdit && <Td right><Button size="sm" variant="ghost" onClick={() => announce(run("removeClassSection", { schoolId: school.id, id: c.id }))}>Remove</Button></Td>}</tr>
+            {canEdit && <Td right><ConfirmButton label="Remove" title={`Remove class ${c.grade}${c.section}?`} description="Its student totals are removed too." onConfirm={() => run("removeClassSection", { schoolId: school.id, id: c.id })} /></Td>}</tr>
         ))}
       </Table>
     </Section>
@@ -55,24 +57,33 @@ export function SchoolTeam({ schoolId }: { schoolId: string }) {
   return (
     <div className="space-y-6">
       <PageHeader title="Team and classes" description={`FTSI Mentor: ${name(activeMentorId(state, schoolId))}`} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="School team" flush>
-          <Table caption="School team" head={["Name", "Role"]}>
-            {state.users.flatMap((u) => u.memberships.filter((m) => m.schoolId === schoolId && m.status === "active").map((m) => <tr key={m.id}><Td className="font-medium text-ink">{u.fullName}</Td><Td>{ROLE_META[m.role].label}</Td></tr>))}
-          </Table>
-        </Section>
-        <Section title="Pillar leads" flush>
-          <Table caption="Pillar leads" head={["Pillar", "Lead", ...(manage ? [{ label: "Action", right: true }] : [])]}>
-            {PILLARS.map((p) => <tr key={p.number}><Td className="font-medium text-ink">{p.name}</Td><Td>{name(school.pillarLeads.find((l) => l.pillarNumber === p.number)?.userId)}</Td>{manage && <Td right><PillarLeadButton school={school} pillarNumber={p.number} /></Td>}</tr>)}
-          </Table>
-        </Section>
-      </div>
-      <Section title="Student clubs" action={manage && <AddClubButton schoolId={schoolId} />} flush>
-        <Table caption="Student clubs" empty="No clubs yet." head={["Club", "Teacher in charge", "Meets on"]}>
-          {school.clubChapters.map((c) => <tr key={c.id}><Td className="font-medium text-ink">{c.name}</Td><Td>{name(c.teacherChampionId)}</Td><Td>{c.meetingDay}</Td></tr>)}
-        </Table>
-      </Section>
-      <ClassSections school={school} canEdit={manage} />
+      <Tabs
+        label="Team and classes"
+        items={[
+          { value: "people", label: "People", content: (
+            <Section title="School team" flush>
+              <Table caption="School team" head={["Name", "Role"]}>
+                {state.users.flatMap((u) => u.memberships.filter((m) => m.schoolId === schoolId && m.status === "active").map((m) => <tr key={m.id}><Td className="font-medium text-ink">{u.fullName}</Td><Td>{ROLE_META[m.role].label}</Td></tr>))}
+              </Table>
+            </Section>
+          ) },
+          { value: "leads", label: "Pillar leads", content: (
+            <Section title="Pillar leads" flush>
+              <Table caption="Pillar leads" head={["Pillar", "Lead", ...(manage ? [{ label: "Action", right: true, hidden: true }] : [])]}>
+                {PILLARS.map((p) => <tr key={p.number}><Td><PillarMark number={p.number} className="font-medium" /></Td><Td>{name(school.pillarLeads.find((l) => l.pillarNumber === p.number)?.userId)}</Td>{manage && <Td right><PillarLeadButton school={school} pillarNumber={p.number} /></Td>}</tr>)}
+              </Table>
+            </Section>
+          ) },
+          { value: "clubs", label: "Clubs", content: (
+            <Section title="Student clubs" action={manage && <AddClubButton schoolId={schoolId} />} flush>
+              <Table caption="Student clubs" empty="No clubs yet." head={["Club", "Teacher in charge", "Meets on"]}>
+                {school.clubChapters.map((c) => <tr key={c.id}><Td className="font-medium text-ink">{c.name}</Td><Td>{name(c.teacherChampionId)}</Td><Td>{c.meetingDay}</Td></tr>)}
+              </Table>
+            </Section>
+          ) },
+          { value: "classes", label: "Classes", content: <ClassSections school={school} canEdit={manage} /> },
+        ]}
+      />
     </div>
   );
 }

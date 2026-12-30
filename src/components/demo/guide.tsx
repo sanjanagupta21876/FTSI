@@ -16,7 +16,7 @@ const STEPS: Array<[title: string, who: string, session: DemoSession, href: stri
   ["School profile", "Admin", admin, "/admin/schools/sch-horizon"],
   ["Six pillars", "Principal", principal, base],
   ["Readiness audit", "Principal", principal, `${base}/audit`],
-  ["Annual plan", "Principal", principal, `${base}/plan`],
+  ["Year plan", "Principal", principal, `${base}/plan`],
   ["Activities", "Principal", principal, `${base}/activities`],
   ["Evidence", "Principal", principal, `${base}/evidence`],
   ["Mentor workspace", "Mentor", mentor, "/mentor"],

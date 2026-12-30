@@ -23,7 +23,7 @@ function audit(
   const notes = {
     yes: "",
     partly: "In place for some grades only.",
-    no: "Not started. Included in the annual plan discussion.",
+    no: "Not started. Included in the year plan discussion.",
   };
   const answers: DemoAuditAnswer[] = [];
   const pillarLevels: DemoAudit["pillarLevels"] = {};
@@ -217,7 +217,7 @@ export function createInitialDemoState(): DemoState {
     notifications: [
       { id: "nt-1", userId: "u-director", title: "Saraswati Vidya Mandir Q2 scorecard is signed and ready for release", event: "scorecard_ready", path: "/admin/scorecards", priority: "high", readAt: null, createdAt: "2026-12-23T14:45:00Z" },
       { id: "nt-2", userId: "u-director", title: "Mentor assignment proposed for Deccan Valley Academy", event: "mentor_proposed", path: "/admin/mentors", priority: "normal", readAt: null, createdAt: "2026-12-26T10:10:00Z" },
-      { id: "nt-3", userId: "u-s-principal", title: "Annual plan version 2 is waiting for your decision", event: "plan_submitted", path: "/school/sch-saraswati/approvals", priority: "high", readAt: null, createdAt: "2026-12-26T09:15:00Z" },
+      { id: "nt-3", userId: "u-s-principal", title: "Year plan version 2 is waiting for your decision", event: "plan_submitted", path: "/school/sch-saraswati/approvals", priority: "high", readAt: null, createdAt: "2026-12-26T09:15:00Z" },
       { id: "nt-4", userId: "u-mentor-1", title: "Report submitted: AI-Assisted Maths Error Analysis Workshop", event: "report_submitted", path: "/mentor/reviews", priority: "normal", readAt: null, createdAt: "2026-12-22T11:20:00Z" },
       { id: "nt-5", userId: "u-h-coord", title: "Evidence returned: Student idea register", event: "evidence_returned", path: "/school/sch-horizon/evidence", priority: "high", readAt: null, createdAt: "2026-12-18T15:00:00Z" },
       { id: "nt-6", userId: "u-h-principal", title: "Activity waiting for your decision: Improvement Sprint", event: "activity_submitted", path: "/school/sch-horizon/approvals", priority: "normal", readAt: null, createdAt: "2026-12-23T08:30:00Z" },
@@ -228,7 +228,7 @@ export function createInitialDemoState(): DemoState {
     auditLog: [
       { id: "log-1", at: "2026-12-27T06:30:00Z", actorName: "Ananya Kulkarni", schoolId: "sch-deccan", action: "invitation.created", entity: "invitations", summary: "Coordinator invitation created for Priya Menon." },
       { id: "log-2", at: "2026-12-26T10:10:00Z", actorName: "Vikram Deshmukh", schoolId: "sch-deccan", action: "mentor.proposed", entity: "mentor_assignments", summary: "Rohan Joshi proposed as mentor." },
-      { id: "log-3", at: "2026-12-26T09:15:00Z", actorName: "Neha Chatterjee", schoolId: "sch-saraswati", action: "plan.submitted", entity: "annual_plans", summary: "Annual plan version 2 submitted." },
+      { id: "log-3", at: "2026-12-26T09:15:00Z", actorName: "Neha Chatterjee", schoolId: "sch-saraswati", action: "plan.submitted", entity: "annual_plans", summary: "Year plan version 2 submitted." },
       { id: "log-4", at: "2026-12-23T14:40:00Z", actorName: ROHAN, schoolId: "sch-saraswati", action: "scorecard.signed", entity: "scorecards", summary: "Q2 scorecard signed by the mentor." },
       { id: "log-5", at: "2026-12-22T11:20:00Z", actorName: "Kavita Menon", schoolId: "sch-horizon", action: "report.submitted", entity: "activity_reports", summary: "Report submitted for AI-Assisted Maths Error Analysis Workshop." },
       { id: "log-6", at: "2026-12-19T11:30:00Z", actorName: "Sunita Rao", schoolId: "sch-horizon", action: "visit.agreed", entity: "visits", summary: "December visit notes agreed." },

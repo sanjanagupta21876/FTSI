@@ -53,4 +53,6 @@ export function fillForm(form: HTMLFormElement, draft: Draft): void {
       if (next !== undefined) el.value = next;
     }
   }
+  // Tells anything that watches the form, such as a running total.
+  form.dispatchEvent(new Event("input"));
 }

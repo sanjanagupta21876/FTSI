@@ -1,4 +1,4 @@
-import { SchoolHome } from "@/components/demo/school";
+import { SchoolHome } from "@/components/demo/home/school-home";
 import Link from "next/link";
 import { Activity, CheckSquare, FileSpreadsheet, ListChecks, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -69,7 +69,7 @@ export default async function SchoolHomePage({
                   {pendingApprovals} approval decision(s) waiting
                 </h2>
                 <p className="text-sm text-ink-muted">
-                  Review submitted activities, annual plans and scorecard sign-offs in one decision list.
+                  Review submitted activities, year plans and scorecard sign-offs in one decision list.
                 </p>
               </div>
             </div>

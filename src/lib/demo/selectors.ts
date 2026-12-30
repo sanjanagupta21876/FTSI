@@ -262,7 +262,7 @@ export function computePillars(state: DemoState, schoolId: string, quarter: Quar
           a.plannedOn <= until,
       ).length,
       acceptedEvidence,
-      // Nothing is expected before the annual plan is approved.
+      // Nothing is expected before the year plan is approved.
       expectedEvidence: plan ? Math.max(1, Math.round(requirements.length * yearShare(quarter))) : 0,
       targets: plan
         ? targets
@@ -519,7 +519,7 @@ export function supportNeed(state: DemoState, schoolId: string): number {
   return w.reportsOverdue * 3 + w.overdueActions * 2 + w.openRecovery * 2 + w.reportsToReview + w.evidenceToReview + behindPillars(state, schoolId).length * 2;
 }
 
-export type Task = { id: string; title: string; detail: string; href: string; dueOn?: string; overdue?: boolean };
+export type Task = { id: string; title: string; detail: string; href: string; dueOn?: string; overdue?: boolean; action?: string };
 
 /** Items the current persona has to act on in one school. */
 export function schoolTasks(state: DemoState, session: DemoSession, schoolId: string): Task[] {
@@ -530,34 +530,34 @@ export function schoolTasks(state: DemoState, session: DemoSession, schoolId: st
 
   if (role === "principal") {
     for (const p of state.annualPlans.filter((x) => x.schoolId === schoolId && x.status === "submitted"))
-      tasks.push({ id: p.id, title: `Decide annual plan version ${p.version}`, detail: "Submitted for approval", href: `${base}/approvals` });
+      tasks.push({ id: p.id, title: `Decide year plan version ${p.version}`, action: "Review", detail: "Submitted for approval", href: `${base}/approvals` });
     for (const a of state.activities.filter((x) => x.schoolId === schoolId && x.status === "submitted"))
-      tasks.push({ id: a.id, title: `Decide activity: ${a.title}`, detail: "Submitted for approval", href: `${base}/activities/${a.id}`, dueOn: a.plannedOn });
+      tasks.push({ id: a.id, title: `Decide activity: ${a.title}`, action: "Review", detail: "Submitted for approval", href: `${base}/activities/${a.id}`, dueOn: a.plannedOn });
     for (const s of state.scorecards.filter((x) => x.schoolId === schoolId && x.status === "ready" && !x.principalSignedAt))
-      tasks.push({ id: s.id, title: `Review and sign the ${s.period.toUpperCase()} scorecard`, detail: "Prepared by the coordinator", href: `${base}/scorecards/${s.period}` });
+      tasks.push({ id: s.id, title: `Review and sign the ${s.period.toUpperCase()} scorecard`, action: "Sign", detail: "Prepared by the coordinator", href: `${base}/scorecards/${s.period}` });
     for (const v of state.visits.filter((x) => x.schoolId === schoolId && x.status === "held"))
-      tasks.push({ id: v.id, title: "Agree the monthly visit notes", detail: "Recorded by the mentor", href: `${base}/actions` });
+      tasks.push({ id: v.id, title: "Agree the monthly visit notes", action: "Review", detail: "Recorded by the mentor", href: `${base}/actions` });
     if (audit && audit.status !== "locked" && audit.answers.length === 18 && !audit.signedByPrincipalAt)
-      tasks.push({ id: audit.id, title: "Sign the readiness audit", detail: "All questions answered", href: `${base}/audit` });
+      tasks.push({ id: audit.id, title: "Sign the readiness audit", action: "Sign", detail: "All questions answered", href: `${base}/audit` });
   }
   if (role === "coordinator") {
     if (audit?.status === "draft")
-      tasks.push({ id: audit.id, title: "Complete the readiness audit", detail: `${audit.answers.length} of 18 answered`, href: `${base}/audit`, dueOn: audit.dueOn, overdue: audit.dueOn < DEMO_TODAY });
+      tasks.push({ id: audit.id, title: "Complete the readiness audit", action: "Continue", detail: `${audit.answers.length} of 18 answered`, href: `${base}/audit`, dueOn: audit.dueOn, overdue: audit.dueOn < DEMO_TODAY });
     const draft = state.annualPlans.find((p) => p.schoolId === schoolId && p.status === "draft");
-    if (draft) tasks.push({ id: draft.id, title: `Finish annual plan version ${draft.version}`, detail: draft.returnReason ? "Returned by the Principal" : "Draft", href: `${base}/plan` });
+    if (draft) tasks.push({ id: draft.id, title: `Finish year plan version ${draft.version}`, action: "Continue", detail: draft.returnReason ? "Returned by the Principal" : "Draft", href: `${base}/plan` });
   }
   if (role === "coordinator" || role === "pillar_lead" || role === "teacher") {
     for (const a of state.activities.filter((x) => x.schoolId === schoolId && (role === "coordinator" || x.teacherId === userId))) {
       if (a.status === "report_due") {
         const dueOn = activityReportDue(state, a);
-        tasks.push({ id: a.id, title: `Submit report: ${a.title}`, detail: a.report?.status === "returned" ? "Returned by the mentor" : "Report due", href: `${base}/activities/${a.id}`, dueOn, overdue: dueOn < DEMO_TODAY });
+        tasks.push({ id: a.id, title: `Submit report: ${a.title}`, action: "Report", detail: a.report?.status === "returned" ? "Returned by the mentor" : "Report due", href: `${base}/activities/${a.id}`, dueOn, overdue: dueOn < DEMO_TODAY });
       } else if (a.status === "draft") {
-        tasks.push({ id: a.id, title: `Finish draft: ${a.title}`, detail: a.returnReason ? "Returned by the Principal" : "Draft", href: `${base}/activities/${a.id}`, dueOn: a.plannedOn });
+        tasks.push({ id: a.id, title: `Finish draft: ${a.title}`, action: "Continue", detail: a.returnReason ? "Returned by the Principal" : "Draft", href: `${base}/activities/${a.id}/edit`, dueOn: a.plannedOn });
       }
     }
     if (role !== "teacher")
       for (const e of state.evidenceItems.filter((x) => x.schoolId === schoolId && x.status === "returned"))
-        tasks.push({ id: e.id, title: `Correct evidence: ${e.title}`, detail: "Returned by the mentor", href: `${base}/evidence` });
+        tasks.push({ id: e.id, title: `Correct evidence: ${e.title}`, action: "Correct", detail: "Returned by the mentor", href: `${base}/evidence#${e.requirementId}` });
   }
   for (const a of state.actions.filter((x) => x.schoolId === schoolId && x.status === "open" && x.ownerId === userId))
     tasks.push({ id: a.id, title: a.title, detail: "Improvement action", href: `${base}/actions`, dueOn: a.dueOn, overdue: a.dueOn < DEMO_TODAY });
@@ -579,4 +579,145 @@ export function pendingReviews(state: DemoState, session: DemoSession): number {
     const w = schoolWorkload(state, s.id);
     return n + w.reportsToReview + w.evidenceToReview;
   }, 0);
+}
+
+/* ------------------------------------------------------------- role homes */
+
+export const WEEK_TASK_LIMIT = 7;
+
+/** The first tasks to do, already sorted by overdue and then due date, and how many there are in all. */
+export function weekTasks(tasks: Task[]): { shown: Task[]; total: number } {
+  return { shown: tasks.slice(0, WEEK_TASK_LIMIT), total: tasks.length };
+}
+
+/** Today's and the next activities this person runs, soonest first. */
+export function myUpcoming(state: DemoState, session: DemoSession, schoolId: string, limit = 3): DemoActivity[] {
+  return state.activities
+    .filter((a) => a.schoolId === schoolId && a.teacherId === session.userId && ["submitted", "approved"].includes(a.status) && a.plannedOn >= DEMO_TODAY)
+    .sort((a, b) => a.plannedOn.localeCompare(b.plannedOn) || a.startTime.localeCompare(b.startTime))
+    .slice(0, limit);
+}
+
+export type Waiting = { id: string; title: string; who: string; href: string };
+
+/** Work the school has handed over: who has to act, by name. */
+export function waitingForOthers(state: DemoState, schoolId: string): Waiting[] {
+  const base = `/school/${schoolId}`;
+  const principal = schoolMember(state, schoolId, "principal")?.fullName ?? "Principal";
+  const mentor = state.users.find((u) => u.id === activeMentorId(state, schoolId))?.fullName ?? "Mentor";
+  const rows: Waiting[] = [];
+  for (const p of state.annualPlans.filter((x) => x.schoolId === schoolId && x.status === "submitted"))
+    rows.push({ id: p.id, title: `Approve year plan version ${p.version}`, who: principal, href: `${base}/plan` });
+  for (const a of state.activities.filter((x) => x.schoolId === schoolId)) {
+    if (a.status === "submitted") rows.push({ id: a.id, title: `Approve: ${a.title}`, who: principal, href: `${base}/activities/${a.id}` });
+    if (a.status === "report_submitted") rows.push({ id: a.id, title: `Check report: ${a.title}`, who: mentor, href: `${base}/activities/${a.id}` });
+  }
+  for (const s of state.scorecards.filter((x) => x.schoolId === schoolId && x.status === "ready")) {
+    const href = `${base}/scorecards/${s.period}`;
+    if (!s.principalSignedAt) rows.push({ id: `${s.id}-p`, title: `Sign the ${s.period.toUpperCase()} scorecard`, who: principal, href });
+    if (!s.mentorSignedAt) rows.push({ id: `${s.id}-m`, title: `Sign the ${s.period.toUpperCase()} scorecard`, who: mentor, href });
+  }
+  for (const v of state.visits.filter((x) => x.schoolId === schoolId && x.status === "held"))
+    rows.push({ id: v.id, title: "Agree the monthly visit notes", who: principal, href: `${base}/actions` });
+  const evidence = state.evidenceItems.filter((e) => e.schoolId === schoolId && e.status === "added").length;
+  if (evidence) rows.push({ id: "evidence", title: `Check ${count(evidence, "evidence item")}`, who: mentor, href: `${base}/evidence` });
+  return rows;
+}
+
+export type Problem = { id: string; title: string; detail: string; href: string };
+
+/** What needs attention in a school, most urgent first. */
+export function schoolProblems(state: DemoState, schoolId: string, limit = 3): Problem[] {
+  const base = `/school/${schoolId}`;
+  const w = schoolWorkload(state, schoolId);
+  const rows: Problem[] = [];
+  if (w.reportsOverdue) rows.push({ id: "reports", title: `${count(w.reportsOverdue, "activity report")} overdue`, detail: "Reports are due three working days after an activity.", href: `${base}/activities` });
+  if (w.overdueActions) rows.push({ id: "actions", title: `${count(w.overdueActions, "improvement action")} overdue`, detail: "Agree a new date or close it.", href: `${base}/actions` });
+  for (const b of behindPillars(state, schoolId))
+    rows.push({ id: `pillar-${b.pillarNumber}`, title: `${PILLARS[b.pillarNumber - 1]!.name} is behind plan`, detail: b.reasons[0]!, href: `${base}/pillars/${b.pillarNumber}` });
+  if (w.evidenceReturned) rows.push({ id: "evidence", title: `${count(w.evidenceReturned, "evidence item")} returned`, detail: "The mentor asked for a correction.", href: `${base}/evidence` });
+  return rows.slice(0, limit);
+}
+
+/** The single best reason for a mentor to open a school now, and what to do there. */
+export function mentorNextAction(state: DemoState, schoolId: string): { reason: string; action: string; href: string } {
+  const own = `/mentor/schools/${schoolId}`;
+  const w = schoolWorkload(state, schoolId);
+  const toReview = w.reportsToReview + w.evidenceToReview;
+  const behind = behindPillars(state, schoolId);
+  const audit = schoolAudit(state, schoolId);
+  if (w.reportsOverdue) return { reason: `${count(w.reportsOverdue, "report")} overdue`, action: "Call the coordinator", href: `${own}/check-ins/new` };
+  if (w.overdueActions) return { reason: `${count(w.overdueActions, "agreed action")} overdue`, action: "Follow up", href: own };
+  if (behind.length) return { reason: `${PILLARS[behind[0]!.pillarNumber - 1]!.name} is behind plan`, action: "Plan support", href: own };
+  if (toReview) return { reason: `${count(toReview, "record")} waiting for your review`, action: "Review", href: "/mentor/reviews" };
+  if (audit && audit.status !== "locked") return { reason: "Readiness audit isn't agreed yet", action: "Open audit", href: `/school/${schoolId}/audit` };
+  return { reason: "Nothing urgent", action: "Open", href: own };
+}
+
+export type LevelSet = { label: string; levels: number[] };
+
+/** Agreed pillar levels, 1 to 4. Empty until the April readiness audit is signed by both sides. */
+export function agreedLevels(state: DemoState, schoolId: string): LevelSet[] {
+  const audit = schoolAudit(state, schoolId);
+  if (audit?.status !== "locked") return [];
+  // Release 1 records one audit a year, so there is no later set to compare with yet.
+  return [{ label: "April", levels: PILLARS.map((p) => audit.pillarLevels[p.number]?.level ?? 1) }];
+}
+
+/** Decisions and follow-ups for one FTSI office role, using only pages that role can open. */
+export function officeTasks(state: DemoState, role: DemoSession["role"]): Task[] {
+  const name = (id: string | null) => state.schools.find((s) => s.id === id)?.name ?? "FTSI";
+  const person = (id: string) => state.users.find((u) => u.id === id)?.fullName ?? "";
+  const tasks: Task[] = [];
+  if (role === "programme") {
+    for (const s of state.scorecards.filter((x) => x.status === "signed"))
+      tasks.push({ id: s.id, title: `Release the ${s.period.toUpperCase()} scorecard`, detail: `${name(s.schoolId)}. Signed by the Principal and mentor`, href: "/admin/scorecards", action: "Review" });
+    for (const a of state.mentorAssignments.filter((x) => x.status === "proposed"))
+      tasks.push({ id: a.id, title: `Decide the mentor for ${name(a.schoolId)}`, detail: `${person(a.mentorId)} is proposed`, href: "/admin/mentors", action: "Decide" });
+  }
+  if (role === "ops") {
+    for (const s of state.schools) {
+      const mentor = activeMentorId(state, s.id) ?? state.mentorAssignments.find((a) => a.schoolId === s.id && a.status === "proposed")?.mentorId;
+      if (!mentor && s.status !== "closed") tasks.push({ id: `mentor-${s.id}`, title: `Propose a mentor for ${s.name}`, detail: "No mentor yet", href: "/admin/mentors", action: "Propose" });
+      const open = s.onboardingItems.filter((i) => i.isMandatory && i.status !== "completed").length;
+      if (s.status === "onboarding") tasks.push({ id: `setup-${s.id}`, title: `Finish setup for ${s.name}`, detail: open ? `${count(open, "required item")} open` : "Ready to activate", href: `/admin/schools/${s.id}`, action: "Continue" });
+    }
+  }
+  if (role === "admin" || role === "ops") {
+    const pending = state.invitations.filter((i) => i.status === "pending");
+    if (pending.length) tasks.push({ id: "invitations", title: `Follow up ${count(pending.length, "invitation")}`, detail: pending.map((i) => i.fullName).join(", "), href: "/admin/users", action: "Open" });
+  }
+  return tasks;
+}
+
+/** Schools with a reason to act, the most in need first. */
+export function schoolsNeedingAttention(state: DemoState) {
+  return state.schools
+    .map((school) => {
+      const w = schoolWorkload(state, school.id);
+      const behind = behindPillars(state, school.id).length;
+      const audit = schoolAudit(state, school.id);
+      const reasons = [
+        w.reportsOverdue && `${count(w.reportsOverdue, "report")} overdue`,
+        behind && `${count(behind, "pillar")} behind plan`,
+        w.overdueActions && `${count(w.overdueActions, "action")} overdue`,
+        school.status === "onboarding" && "Setup not complete",
+        school.status === "active" && audit?.status !== "locked" && "Readiness audit not agreed",
+      ].filter((x): x is string => !!x);
+      return { school, reasons, need: supportNeed(state, school.id) };
+    })
+    .filter((r) => r.reasons.length)
+    .sort((a, b) => b.need - a.need);
+}
+
+export type ActivityGroup = "todo" | "upcoming" | "done" | "other";
+
+/** Which Activities tab a record belongs to for this person. "other" appears under All only. */
+export function activityGroup(activity: DemoActivity, session: DemoSession): ActivityGroup {
+  const { status } = activity;
+  if (session.role === "principal" && status === "submitted") return "todo";
+  if (session.role === "mentor" && status === "report_submitted") return "todo";
+  if ((status === "draft" || status === "report_due") && (session.role === "coordinator" || (!isInternalRole(session.role) && activity.teacherId === session.userId))) return "todo";
+  if (["report_submitted", "accepted", "cancelled"].includes(status)) return "done";
+  return activity.plannedOn >= DEMO_TODAY ? "upcoming" : "other";
 }

@@ -20,7 +20,7 @@ export const PILLARS: readonly PillarMeta[] = [
 export const IMPLEMENTATION_STAGES = [
   { key: "register", name: "Register", description: "School agreement, team, session and mentor in place", moveOn: "the coordinator is named" },
   { key: "audit", name: "Audit", description: "Readiness baseline answered, signed and locked", moveOn: "the baseline is agreed" },
-  { key: "plan", name: "Plan", description: "Annual plan approved by the Principal", moveOn: "the Principal signs the plan" },
+  { key: "plan", name: "Plan", description: "Year plan approved by the Principal", moveOn: "the Principal signs the plan" },
   { key: "train", name: "Train", description: "Teacher training delivered and accepted", moveOn: "certified teachers are in place" },
   { key: "engage", name: "Engage", description: "AI lessons and cyber-safety capsules running", moveOn: "every class has taken part" },
   { key: "connect", name: "Connect", description: "Industry visits, talks and mentor sessions held", moveOn: "visit reports are filed" },

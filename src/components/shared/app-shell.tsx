@@ -258,7 +258,7 @@ export function AppShell({
               <li key={item.href} className="min-w-0">
                 <Link href={item.href} aria-current={active ? "page" : undefined} className={cn("relative flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-xs", active ? "font-semibold text-primary" : "text-ink-muted")}>
                   <Icon className="h-5 w-5" aria-hidden />
-                  <span className="max-w-full truncate">{item.shortLabel ?? item.label}</span>
+                  <span className="whitespace-nowrap tracking-tight">{item.shortLabel ?? item.label}</span>
                   {!!item.count && <span className="absolute left-1/2 top-1.5 ml-1.5"><Count value={item.count} /></span>}
                 </Link>
               </li>

@@ -205,6 +205,20 @@ export function ReasonButton({
   );
 }
 
+/** Button that asks before it removes something. */
+export function ConfirmButton({ label, title, description, onConfirm }: { label: string; title: string; description?: string; onConfirm: () => Outcome }) {
+  return (
+    <Modal title={title} description={description} trigger={<Button variant="ghost" size="sm" aria-label={title.replace(/\?$/, "")}>{label}</Button>}>
+      {(close) => (
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={close}>Keep it</Button>
+          <Button variant="destructive" onClick={() => { announce(onConfirm()); close(); }}>{label}</Button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /* --------------------------------------------------------------- display */
 
 export function Section({ title, description, action, flush, children }: { title: string; description?: string; action?: React.ReactNode; flush?: boolean; children: React.ReactNode }) {
@@ -227,7 +241,7 @@ export type Stat = { label: string; value: React.ReactNode; detail?: string; hre
 /** One row of headline figures. Each links to the records behind it. */
 export function StatRow({ items }: { items: Stat[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 lg:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
       {items.map((s) => {
         const body = (
           <>

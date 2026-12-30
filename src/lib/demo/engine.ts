@@ -574,7 +574,7 @@ export const commands = {
       audit.status = "locked";
       audit.lockedAt = ctx.now;
       ctx.log(school.id, "audit.locked", "audits", "Readiness baseline signed by both parties and locked.");
-      ctx.notifyRole(school.id, "coordinator", "The readiness baseline is locked. Start the annual plan.", "audit_locked", `/school/${school.id}/plan`, "high");
+      ctx.notifyRole(school.id, "coordinator", "The readiness baseline is locked. Start the year plan.", "audit_locked", `/school/${school.id}/plan`, "high");
       return "Signed. The baseline is now locked.";
     }
     ctx.log(school.id, "audit.signed", "audits", `Readiness audit signed by the ${ROLE_META[ctx.role].label}.`);
@@ -597,7 +597,7 @@ export const commands = {
     return "Audit returned. Earlier signatures were cleared.";
   },
 
-  /* ---------------------------------------------------- annual plan */
+  /* ---------------------------------------------------- year plan */
 
   startPlan(ctx: Context, input: { schoolId: string }) {
     const school = ctx.school("plan.edit", input.schoolId);
@@ -611,8 +611,8 @@ export const commands = {
       startsLaterPillars: approved ? { ...approved.startsLaterPillars } : {},
       targets: approved ? structuredClone(approved.targets) : makePlanTargets(),
     });
-    ctx.log(school.id, "plan.started", "annual_plans", `Annual plan version ${version} started.`);
-    return approved ? `Version ${version} started. Version ${approved.version} stays in force until the new one is approved.` : "Annual plan started.";
+    ctx.log(school.id, "plan.started", "annual_plans", `Year plan version ${version} started.`);
+    return approved ? `Version ${version} started. Version ${approved.version} stays in force until the new one is approved.` : "Year plan started.";
   },
 
   savePlan(ctx: Context, input: { schoolId: string; goals: string[]; targets: Record<string, number>; startsLater: Record<number, string>; submit: boolean }) {
@@ -628,15 +628,15 @@ export const commands = {
       Object.entries(input.startsLater).filter(([, reason]) => reason.trim()).map(([n, reason]) => [n, text(reason, "Later-start reason", 5, 200)]),
     );
     if (!input.submit) {
-      ctx.log(school.id, "plan.saved", "annual_plans", `Annual plan version ${plan.version} saved.`);
+      ctx.log(school.id, "plan.saved", "annual_plans", `Year plan version ${plan.version} saved.`);
       return "Draft saved.";
     }
     if (!plan.goals.length) fail("Add at least one school goal before submitting.");
     plan.status = "submitted";
     plan.submittedAt = ctx.now;
     delete plan.returnReason;
-    ctx.log(school.id, "plan.submitted", "annual_plans", `Annual plan version ${plan.version} submitted.`);
-    ctx.notifyRole(school.id, "principal", `Annual plan version ${plan.version} is waiting for your decision`, "plan_submitted", `/school/${school.id}/approvals`, "high");
+    ctx.log(school.id, "plan.submitted", "annual_plans", `Year plan version ${plan.version} submitted.`);
+    ctx.notifyRole(school.id, "principal", `Year plan version ${plan.version} is waiting for your decision`, "plan_submitted", `/school/${school.id}/approvals`, "high");
     return "Plan submitted to the Principal.";
   },
 
@@ -647,8 +647,8 @@ export const commands = {
     if (!input.approve) {
       plan.returnReason = text(input.reason ?? "", "Reason", 10, 400);
       plan.status = "draft";
-      ctx.log(school.id, "plan.returned", "annual_plans", `Annual plan version ${plan.version} returned.`);
-      ctx.notifyRole(school.id, "coordinator", `Annual plan version ${plan.version} was returned`, "plan_returned", `/school/${school.id}/plan`, "high");
+      ctx.log(school.id, "plan.returned", "annual_plans", `Year plan version ${plan.version} returned.`);
+      ctx.notifyRole(school.id, "coordinator", `Year plan version ${plan.version} was returned`, "plan_returned", `/school/${school.id}/plan`, "high");
       return "Plan returned to the Coordinator.";
     }
     const previous = approvedPlan(ctx.state, school.id);
@@ -656,10 +656,10 @@ export const commands = {
     plan.status = "approved";
     plan.decidedByName = ctx.actor;
     plan.decidedAt = ctx.now;
-    ctx.log(school.id, "plan.approved", "annual_plans", `Annual plan version ${plan.version} approved.`);
-    ctx.notifyRole(school.id, "coordinator", `Annual plan version ${plan.version} approved`, "plan_approved", `/school/${school.id}/plan`);
-    ctx.notifyRole(school.id, "mentor", `${school.name}: annual plan approved`, "plan_approved", `/school/${school.id}/plan`);
-    return `Annual plan version ${plan.version} approved.`;
+    ctx.log(school.id, "plan.approved", "annual_plans", `Year plan version ${plan.version} approved.`);
+    ctx.notifyRole(school.id, "coordinator", `Year plan version ${plan.version} approved`, "plan_approved", `/school/${school.id}/plan`);
+    ctx.notifyRole(school.id, "mentor", `${school.name}: year plan approved`, "plan_approved", `/school/${school.id}/plan`);
+    return `Year plan version ${plan.version} approved.`;
   },
 
   addBlockedDate(ctx: Context, input: { schoolId: string; startsOn: string; endsOn: string; kind: DemoBlockedDate["kind"]; label: string }) {
@@ -686,7 +686,7 @@ export const commands = {
 
   saveActivity(ctx: Context, input: ActivityInput) {
     const school = ctx.school("activity.create", input.schoolId);
-    if (!approvedPlan(ctx.state, school.id)) fail("The Principal must approve the annual plan before activities are created.");
+    if (!approvedPlan(ctx.state, school.id)) fail("The Principal must approve the year plan before activities are created.");
     const existing = input.id ? find(ctx.state.activities, input.id, "Activity") : undefined;
     if (existing && (existing.schoolId !== school.id || !canWorkOnActivity(ctx.state, ctx.session, existing))) fail("Activity not found.");
     if (existing && existing.status !== "draft") fail("Only a draft can be edited.");
@@ -1035,7 +1035,7 @@ export const commands = {
   prepareScorecard(ctx: Context, input: { schoolId: string; period: Quarter }) {
     const school = ctx.school("scorecard.prepare", input.schoolId);
     if (!canPrepareQuarter(school, input.period)) fail("This quarter can be prepared from its final week.");
-    if (!approvedPlan(ctx.state, school.id)) fail("A scorecard needs an approved annual plan.");
+    if (!approvedPlan(ctx.state, school.id)) fail("A scorecard needs an approved year plan.");
     if (!ctx.state.indicators.some((i) => i.schoolId === school.id && i.quarter === input.period)) fail("Confirm the quarter counts first.");
     let row = latestScorecard(ctx.state, school.id, input.period);
     if (row && row.status !== "draft") fail("This scorecard has already been prepared.");

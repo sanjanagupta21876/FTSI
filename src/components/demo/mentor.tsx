@@ -4,22 +4,19 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
-import { EmptyState } from "@/components/shared/states";
 import { PillarMark } from "@/components/shared/pillar-mark";
 import { StatusLabel } from "@/components/shared/status-label";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Table, Td } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
-import { PILLARS, getAuditStage } from "@/lib/constants/pillars";
+import { PILLARS } from "@/lib/constants/pillars";
 import { formatDisplayDate } from "@/lib/dates";
 import { DEMO_TODAY } from "@/lib/demo/clock";
 import { addDays } from "@/lib/demo/engine";
 import { behindPillars, currentProgress, currentStageName, recommendations, schoolAudit, schoolWorkload, supportNeed, visibleSchools } from "@/lib/demo/selectors";
-import { levelTotal } from "./dashboards";
-import { ActionForm, BandLabel, BarList, Due, Field, Muted, Section, StatRow, score } from "@/components/shared/kit";
+import { ActionForm, BandLabel, BarList, Field, Muted, Section, StatRow, score } from "@/components/shared/kit";
 import { EvidenceDecision, EvidenceSource, ReportDecision, ReportFacts } from "./reviews";
 import { ActionTable, CheckInList, RecoveryList, VisitList } from "./school-actions";
 import { useDemoSession } from "./shell";
@@ -44,52 +41,6 @@ export function useMentorSchools() {
     })
     .sort((a, b) => b.need - a.need);
   return { ...demo, rows };
-}
-
-export function MentorHome() {
-  const { state, rows } = useMentorSchools();
-  const add = (k: keyof (typeof rows)[number]["workload"]) => rows.reduce((n, r) => n + r.workload[k], 0);
-  const reviews = add("reportsToReview") + add("evidenceToReview");
-  if (!rows.length) return <><PageHeader title="Mentor workspace" /><EmptyState title="No schools assigned" description="Schools appear here once the Programme Director approves an assignment." /></>;
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Mentor workspace" description="Your assigned schools, with those needing most support first." actions={<Button asChild size="sm"><Link href="/mentor/reviews">Open review queue</Link></Button>} />
-      <StatRow
-        items={[
-          { label: "Assigned schools", value: rows.length },
-          { label: "Waiting for your review", value: reviews, detail: `${add("reportsToReview")} reports, ${add("evidenceToReview")} evidence`, href: "/mentor/reviews" },
-          { label: "Check-ins due", value: rows.filter((r) => r.checkInDue <= DEMO_TODAY).length, detail: "Weekly for every school" },
-          { label: "Open action points", value: add("openActions"), detail: `${add("overdueActions")} overdue` },
-          { label: "Visits held this month", value: `${rows.filter((r) => r.visit && r.visit.status !== "planned").length} of ${rows.length}` },
-        ]}
-      />
-      <Section title="Assigned schools" flush>
-        <Table caption="Assigned schools" head={["School", "Stage", "Readiness", { label: "Progress", right: true }, "Needs attention", "Check-in", "Monthly visit"]}>
-          {rows.map((r) => (
-            <tr key={r.school.id}>
-              <Td><Link href={`/mentor/schools/${r.school.id}`} className="font-medium text-ink hover:text-primary hover:underline">{r.school.name}</Link><p className="text-xs">{r.school.city}</p></Td>
-              <Td>{currentStageName(state, r.school.id)}</Td>
-              <Td className="whitespace-nowrap">{r.audit?.status === "locked" ? `${getAuditStage(levelTotal(r.audit))} (${levelTotal(r.audit)}/24)` : `${r.audit?.answers.length ?? 0}/18 answered`}</Td>
-              <Td right className="font-medium text-ink">{score(r.progress.overall)}</Td>
-              <Td>
-                <ul className="space-y-0.5 text-xs">
-                  {r.workload.reportsOverdue > 0 && <li className="font-medium text-danger">{r.workload.reportsOverdue} overdue {r.workload.reportsOverdue === 1 ? "report" : "reports"}</li>}
-                  {r.behind.length > 0 && <li>{r.behind.length} {r.behind.length === 1 ? "pillar" : "pillars"} behind plan</li>}
-                  {r.workload.reportsToReview + r.workload.evidenceToReview > 0 && <li>{r.workload.reportsToReview + r.workload.evidenceToReview} to review</li>}
-                  {r.need === 0 && <li>Nothing urgent</li>}
-                </ul>
-              </Td>
-              <Td><Due on={r.checkInDue} overdue={r.checkInDue < DEMO_TODAY} /></Td>
-              <Td>{r.visit ? <StatusLabel status={r.visit.status} /> : <Badge variant="attention">Not planned</Badge>}</Td>
-            </tr>
-          ))}
-        </Table>
-      </Section>
-      <Section title="Open action points" flush>
-        <ActionTable actions={state.actions.filter((a) => a.status === "open" && rows.some((r) => r.school.id === a.schoolId))} showSchool />
-      </Section>
-    </div>
-  );
 }
 
 export function MentorReviews() {
@@ -219,7 +170,7 @@ export function MentorSchool({ schoolId }: { schoolId: string }) {
               {advice.slice(0, 4).map((r) => <li key={r.pillarNumber}><p className="font-medium text-ink">{PILLARS[r.pillarNumber - 1]?.shortName}: {r.gap}</p><p className="text-ink-muted">{r.action}</p></li>)}
               {behind.filter((b) => !advice.some((a) => a.pillarNumber === b.pillarNumber)).map((b) => <li key={b.pillarNumber}><p className="font-medium text-ink">{PILLARS[b.pillarNumber - 1]?.shortName}</p><p className="text-ink-muted">{b.reasons.join(" ")}</p></li>)}
             </ul>
-          ) : <Muted>{progress.overall === null ? "Recommendations appear once the annual plan is approved." : "All pillars are on track."}</Muted>}
+          ) : <Muted>{progress.overall === null ? "Recommendations appear once the year plan is approved." : "All pillars are on track."}</Muted>}
         </Section>
       </div>
       <Tabs
