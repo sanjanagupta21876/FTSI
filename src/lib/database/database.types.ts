@@ -245,6 +245,7 @@ export interface Database {
           visit_on: string | null;
           due_on: string | null;
           gaps: string[];
+          gap_pillars: number[];
           return_reason: string | null;
           signed_by_principal_id: string | null;
           signed_by_principal_at: string | null;
@@ -299,6 +300,15 @@ export interface Database {
           decided_on_behalf_of: string | null;
           decided_at: string | null;
           return_reason: string | null;
+        }
+      >;
+      plan_suggestions: TableDef<
+        SchoolScopedCols & {
+          session_id: string;
+          pillar_id: string;
+          source: "audit" | "activity" | "scorecard";
+          text: string;
+          status: "open" | "used" | "dismissed";
         }
       >;
       plan_targets: TableDef<

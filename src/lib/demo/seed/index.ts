@@ -43,6 +43,7 @@ function audit(
   });
   return {
     id: `aud-${schoolId}`,
+    kind: "baseline",
     schoolId,
     status: signed ? "locked" : "draft",
     visitOn,
@@ -127,6 +128,7 @@ export function createInitialDemoState(): WorkspaceState {
       { id: "inv-1", email: "priya.menon@deccan.example", fullName: "Priya Menon", role: "coordinator", schoolId: "sch-deccan", expiresAt: "2027-01-03", status: "pending", createdAt: "2026-12-27" },
       { id: "inv-2", email: "gopal.das@northstar.example", fullName: "Gopal Das", role: "pillar_lead", schoolId: "sch-northstar", expiresAt: "2027-01-01", status: "pending", createdAt: "2026-12-25" },
     ],
+    planSuggestions: [],
     audits: [
       audit("sch-horizon", "2026-04-18", "2026-05-01", ["yyp", "yyp", "ypp", "ppn", "ypn", "ypp"],
         ["Structured mentoring and IPR checks for student ideas", "Regular, documented industry engagement", "Device availability during parallel AI lessons"],

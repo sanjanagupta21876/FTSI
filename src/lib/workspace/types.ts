@@ -136,15 +136,21 @@ export type SurveyTotalRecord = {
   averageScore: number;
 };
 
+/** April baseline, or the review in March. */
+export type AuditKind = "baseline" | "endline";
+
 export type AuditRecord = {
   id: string;
   schoolId: string;
+  kind: AuditKind;
   status: AuditStatus;
   visitOn: string;
   dueOn: string;
   answers: AuditAnswerRecord[];
   pillarLevels: Record<number, { level: 1 | 2 | 3 | 4; suggestedLevel: 1 | 2 | 3 | 4 }>;
   gaps: string[];
+  /** The pillar of each gap, in the same order. 0 or missing when not chosen. */
+  gapPillars?: number[];
   surveys: SurveyTotalRecord[];
   signedByPrincipalAt?: string;
   signedByPrincipalName?: string;
@@ -161,6 +167,16 @@ export type BlockedDateRecord = {
   endsOn: string;
   kind: "exam" | "holiday" | "event" | "practical";
   label: string;
+};
+
+/** An idea to consider when planning, from an audit gap or a finished activity. */
+export type PlanSuggestionRecord = {
+  id: string;
+  schoolId: string;
+  pillarNumber: number;
+  source: "audit" | "activity" | "scorecard";
+  text: string;
+  status: "open" | "used" | "dismissed";
 };
 
 export type PlanTargetRecord = {
@@ -435,6 +451,7 @@ export type WorkspaceState = {
   audits: AuditRecord[];
   blockedDates: BlockedDateRecord[];
   annualPlans: AnnualPlanRecord[];
+  planSuggestions: PlanSuggestionRecord[];
   activities: ActivityRecord[];
   evidenceRequirements: EvidenceRequirementRecord[];
   evidenceItems: EvidenceItemRecord[];

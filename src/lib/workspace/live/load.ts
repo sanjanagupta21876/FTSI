@@ -59,12 +59,12 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
 
   const [
     schools, sessions, setup, classes, clubs, leads, members, mentors, invitations, blocked, audits, answers, levels, surveys,
-    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards,
+    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions,
   ] = await Promise.all([
     read("schools", "id"), read("academic_sessions"), read("onboarding_items"), read("class_sections"), read("club_chapters"), read("pillar_leads"),
     read("school_memberships"), read("mentor_assignments"), read("invitations"), read("blocked_dates"), read("audits"), read("audit_answers"), read("audit_levels"), read("survey_totals"),
     read("annual_plans"), read("plan_targets"), read("activities"), read("activity_sections"), read("activity_checks"), read("activity_reports"), read("evidence_items"), read("lab_period_logs"),
-    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"),
+    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"),
   ]);
   const [profiles, internal, notifications, questions, levelTexts, targetTemplates, requirements, capsules, registrations, log] = await Promise.all([
     all(db.from("profiles").select("id, full_name, email, phone, digest_enabled, is_active").order("id")),
@@ -160,10 +160,10 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       .sort((a, b) => a.pillarNumber - b.pillarNumber || a.position - b.position),
     pillarLevelDescriptions: levelTexts.map((l) => ({ pillarNumber: numberOf(l.pillar_id), level: l.level as 1 | 2 | 3 | 4, title: l.title, description: l.description })),
     audits: live(audits).filter((a) => a.is_current).map((a) => ({
-      id: a.id, schoolId: a.school_id, status: a.status, visitOn: a.visit_on ?? "", dueOn: a.due_on ?? "",
+      id: a.id, schoolId: a.school_id, kind: a.kind, status: a.status, visitOn: a.visit_on ?? "", dueOn: a.due_on ?? "",
       answers: answersOf(a.id).map((x) => ({ questionId: x.question_id, answer: x.answer, note: x.note ?? "" })),
       pillarLevels: Object.fromEntries(levelsOf(a.id).map((l) => [numberOf(l.pillar_id), { level: l.level as 1 | 2 | 3 | 4, suggestedLevel: (l.suggested_level ?? l.level) as 1 | 2 | 3 | 4 }])),
-      gaps: a.gaps,
+      gaps: a.gaps, gapPillars: a.gap_pillars,
       surveys: surveysOf(a.id).map((s) => ({ survey: s.survey, respondents: s.respondents, averageScore: Number(s.average_score) })),
       signedByPrincipalAt: plain(a.signed_by_principal_at), signedByPrincipalName: name(a.signed_by_principal_id),
       signedByMentorAt: plain(a.signed_by_mentor_at), signedByMentorName: name(a.signed_by_mentor_id),
@@ -186,6 +186,7 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
         submittedAt: plain(p.submitted_at), decidedByName: name(p.decided_by), decidedAt: plain(p.decided_at), returnReason: plain(p.return_reason),
       }))
       .sort((a, b) => b.version - a.version),
+    planSuggestions: live(suggestions).map((s) => ({ id: s.id, schoolId: s.school_id, pillarNumber: numberOf(s.pillar_id), source: s.source, text: s.text, status: s.status })),
     activities: live(activities).map((a): ActivityRecord => {
       const report = reportOf.get(a.id);
       return {

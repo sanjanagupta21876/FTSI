@@ -11,7 +11,7 @@ import type { ActingAs, WorkspaceState, UserRecord } from "@/lib/workspace/types
  * Demo Mode data lives only in this browser. Nothing here imports Supabase or calls a server, so
  * demonstration records cannot reach a real programme database.
  */
-export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v4";
+export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v5";
 
 const INITIAL = createInitialDemoState();
 let current: WorkspaceState = INITIAL;

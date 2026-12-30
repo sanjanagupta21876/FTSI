@@ -45,6 +45,7 @@ Student media must remain in the school's own drive and be referenced via a veri
    - `supabase/migrations/202612300006_live_schools_mentors_team.sql`
    - `supabase/migrations/202612300007_school_registration.sql`
    - `supabase/migrations/202612300008_invitations_and_setup.sql`
+   - `supabase/migrations/202612300009_readiness_audit.sql`
    - `supabase/seed/001_reference_data.sql`
    - `supabase/seed/002_toolkit_2026_2.sql`
 4. Run verification checks:

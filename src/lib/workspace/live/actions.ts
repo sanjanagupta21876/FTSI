@@ -28,7 +28,12 @@ export async function runCommand(name: string, input: unknown, actingRole: strin
   if (special) outcome = await special(db, input);
   else {
     const { data, error } = await db.rpc("rpc_run", { p_name: name, p: { ...input, actingRole } as Json });
-    if (error) return { ok: false, message: saveFailed(error).message };
+    if (error) {
+      const failure = saveFailed(error);
+      // Someone else saved first. Show their version, so the person can compare.
+      if (!failure.ok && failure.code === "CONFLICT") revalidatePath("/", "layout");
+      return { ok: false, message: failure.message };
+    }
     outcome = { ok: true, message: data };
   }
   if (outcome.ok) revalidatePath("/", "layout");

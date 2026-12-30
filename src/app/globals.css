@@ -92,6 +92,22 @@ body {
   .no-print {
     display: none !important;
   }
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  main {
+    padding: 0 !important;
+  }
+  /* One sheet of paper each, whatever the screen shows around it. */
+  .print-sheet {
+    break-after: page;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+  .print-sheet:last-child {
+    break-after: auto;
+  }
   .print-break-inside-avoid {
     break-inside: avoid;
   }

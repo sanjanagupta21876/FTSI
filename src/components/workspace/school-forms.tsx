@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { NoPermissionState } from "@/components/shared/states";
@@ -15,7 +16,8 @@ import { blockedDateFor, canWorkOnActivity, sectionTotals } from "@/lib/workspac
 import type { CommandInput } from "@/lib/workspace/commands";
 import { ACTIVITY_CHECKS } from "@/lib/workspace/reference";
 import { ACTIVITY_TYPES, currentQuarter, approvedPlan, schoolStaff } from "@/lib/workspace/selectors";
-import type { ActivityRecord, AnnualPlanRecord, AuditRecord, BlockedDateRecord, EvidenceItemRecord, SchoolRecord } from "@/lib/workspace/types";
+import { SURVEY_PARTS, SURVEY_POINTS, surveyAverage, surveyTotal } from "@/lib/constants/surveys";
+import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, SchoolRecord } from "@/lib/workspace/types";
 import { QUARTER_LABELS } from "@/lib/programme-year";
 import { ActionForm, Field, Section } from "@/components/shared/kit";
 import { StepForm } from "@/components/shared/step-form";
@@ -295,12 +297,13 @@ export function LabWeekButton({ schoolId }: { schoolId: string }) {
 
 /* -------------------------------------------------------- readiness audit */
 
-export function StartAuditButton({ schoolId }: { schoolId: string }) {
+export function StartAuditButton({ schoolId, kind = "baseline" }: { schoolId: string; kind?: AuditKind }) {
   const today = useToday();
   const { run } = useWorkspace();
+  const title = kind === "endline" ? "Start the March review" : "Start the readiness audit";
   return (
-    <Modal title="Start the readiness audit" trigger={<Button size="sm">Start audit</Button>}>
-      {(close) => <ActionForm submitLabel="Start audit" onDone={close} onSubmit={(v) => run("startAudit", { schoolId, visitOn: v.text("visitOn") })}><Field label="Baseline visit date"><Input type="date" name="visitOn" defaultValue={today} /></Field></ActionForm>}
+    <Modal title={title} description="The mentor and the school answer the questions together." trigger={<Button size="sm">{kind === "endline" ? "Start March review" : "Start audit"}</Button>}>
+      {(close) => <ActionForm submitLabel="Start" onDone={close} onSubmit={(v) => run("startAudit", { schoolId, kind, visitOn: v.text("visitOn") })}><Field label="Visit date"><Input type="date" name="visitOn" defaultValue={today} /></Field></ActionForm>}
     </Modal>
   );
 }
@@ -308,49 +311,74 @@ export function StartAuditButton({ schoolId }: { schoolId: string }) {
 const ANSWERS = ["yes", "partly", "no"] as const;
 type Answer = (typeof ANSWERS)[number];
 const ANSWER_LABEL: Record<Answer, string> = { yes: "Yes", partly: "Partly", no: "No" };
+type Given = { answer?: Answer; note: string };
+const sameAnswer = (a: Given, b: Given) => a.answer === b.answer && a.note.trim() === b.note.trim();
 
 /** One question. Yes saves at once. Partly and No save as soon as the short note is written. */
 export function AuditQuestion({ schoolId, audit, question }: { schoolId: string; audit: AuditRecord; question: { id: string; text: string } }) {
   const { run } = useWorkspace();
-  const given = audit.answers.find((a) => a.questionId === question.id);
-  const [answer, setAnswer] = React.useState<Answer | undefined>(given?.answer);
-  const [note, setNote] = React.useState(given?.note ?? "");
+  const row = audit.answers.find((a) => a.questionId === question.id);
+  const given: Given = { answer: row?.answer, note: row?.note ?? "" };
+  const [mine, setMine] = React.useState<Given>(given);
+  /** The saved answer this person last saw. It goes with every save, so nobody overwrites a newer answer unknowingly. */
+  const [seen, setSeen] = React.useState<Given>(given);
+  const [status, setStatus] = React.useState<"idle" | "saving" | "failed">("idle");
   const [error, setError] = React.useState<string | null>(null);
-  const saved = !!given && given.answer === answer && given.note === note.trim();
-  const save = (next: Answer | undefined, text: string) => {
-    if (!next || (next !== "yes" && !text.trim())) return;
-    if (given?.answer === next && given.note === text.trim()) return;
-    const outcome = run("saveAuditAnswers", { schoolId, answers: [{ questionId: question.id, answer: next, note: text.trim() }] });
-    settle(outcome, (o) => setError(o.ok ? null : o.message));
+  // A newer saved answer arrived. Show it, unless this person has something unsaved here.
+  if (!sameAnswer(given, seen) && (sameAnswer(mine, seen) || sameAnswer(mine, given) || (status === "failed" && error?.includes("Someone else")))) {
+    setSeen(given);
+    setMine(given);
+  }
+  const save = (next: Given) => {
+    if (!next.answer || (next.answer !== "yes" && !next.note.trim()) || status === "saving") return;
+    if (sameAnswer(next, seen) && status !== "failed") return;
+    setStatus("saving");
+    setError(null);
+    const answers = [{ questionId: question.id, answer: next.answer, note: next.note.trim(), seen: seen.answer ? { answer: seen.answer, note: seen.note } : null }];
+    settle(run("saveAuditAnswers", { schoolId, kind: audit.kind, answers }), (o) => {
+      setStatus(o.ok ? "idle" : "failed");
+      setError(o.ok ? null : o.message);
+      if (o.ok) setSeen(next);
+    });
   };
+  const change = (next: Given) => {
+    setMine(next);
+    if (status === "failed") {
+      setStatus("idle");
+      setError(null);
+    }
+  };
+  const saved = !!seen.answer && sameAnswer(mine, seen);
   return (
     <fieldset className="space-y-3 py-4 first:pt-0 last:pb-0">
       <legend className="float-left mb-3 w-full text-sm font-medium text-ink">{question.text}</legend>
       <div className="clear-both grid grid-cols-3 gap-2 sm:max-w-md">
         {ANSWERS.map((a) => (
           <label key={a} className="flex min-h-12 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface text-sm font-medium text-ink has-checked:border-primary has-checked:bg-primary has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
-            <input type="radio" name={question.id} value={a} checked={answer === a} onChange={() => { setAnswer(a); save(a, note); }} className="sr-only" />{ANSWER_LABEL[a]}
+            <input type="radio" name={question.id} value={a} checked={mine.answer === a} onChange={() => { const next = { ...mine, answer: a }; change(next); save(next); }} className="sr-only" />{ANSWER_LABEL[a]}
           </label>
         ))}
       </div>
-      {answer && (answer !== "yes" || note) && (
-        <Field label={answer === "yes" ? "Note (optional)" : "Why? A short note is needed"}><Input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => save(answer, note)} onKeyDown={(e) => { if (e.key === "Enter") save(answer, note); }} /></Field>
+      {mine.answer && (mine.answer !== "yes" || mine.note) && (
+        <Field label={mine.answer === "yes" ? "Note (optional)" : "Why? A short note is needed"}><Input value={mine.note} onChange={(e) => change({ ...mine, note: e.target.value })} onBlur={() => save(mine)} onKeyDown={(e) => { if (e.key === "Enter") save(mine); }} /></Field>
       )}
-      <p aria-live="polite" className={error ? "text-xs font-medium text-danger" : "text-xs text-ink-muted"}>{error ?? (saved ? "Saved" : answer ? "Not saved yet. Add a note to save this answer." : "")}</p>
+      <div aria-live="polite" className="flex min-h-5 flex-wrap items-center gap-2 text-xs text-ink-muted">
+        {status === "saving" ? "Saving…"
+          : status === "failed" ? <><span className="font-medium text-danger">{error?.includes("Someone else") ? error : `Not saved. ${error}`}</span>{!sameAnswer(mine, seen) && <button type="button" onClick={() => save(mine)} className="min-h-6 font-medium text-primary underline">Try again</button>}</>
+          : saved ? "Saved" : mine.answer ? "Not saved yet. Add a note to save this answer." : ""}
+      </div>
     </fieldset>
   );
 }
 
-export function LevelButton({ schoolId, pillarNumber, level }: { schoolId: string; pillarNumber: number; level: number }) {
+export function LevelButton({ schoolId, kind, pillarNumber, level }: { schoolId: string; kind: AuditKind; pillarNumber: number; level: number }) {
   const { run } = useWorkspace();
   return (
-    <Modal title={`Adjust level: ${PILLARS[pillarNumber - 1]?.name}`} description="The suggested level comes from the three answers. Changing an answer resets it." trigger={<Button size="sm" variant="ghost">Adjust level</Button>}>
-      {(close) => <ActionForm submitLabel="Save level" onDone={close} onSubmit={(v) => run("setPillarLevel", { schoolId, pillarNumber, level: ([1, 2, 3, 4] as const).find((n) => n === v.number("level")) ?? 1 })}><Field label="Level"><Select name="level" defaultValue={level}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>Level {n}</option>)}</Select></Field></ActionForm>}
+    <Modal title={`Adjust level: ${PILLARS[pillarNumber - 1]?.name}`} description="The suggested level comes from the three answers. Changing an answer resets it." trigger={<Button size="sm" variant="ghost">Adjust level<span className="sr-only"> for {PILLARS[pillarNumber - 1]?.name}</span></Button>}>
+      {(close) => <ActionForm submitLabel="Save level" onDone={close} onSubmit={(v) => run("setPillarLevel", { schoolId, kind, pillarNumber, level: ([1, 2, 3, 4] as const).find((n) => n === v.number("level")) ?? 1 })}><Field label="Level"><Select name="level" defaultValue={level}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>Level {n}</option>)}</Select></Field></ActionForm>}
     </Modal>
   );
 }
-
-const SURVEYS = [["teacher_ai", "Teacher AI readiness"], ["student_ai", "Student AI awareness"], ["student_cyber", "Student cyber-safety awareness"]] as const;
 
 export function AuditSummaryForm({ schoolId, audit }: { schoolId: string; audit: AuditRecord }) {
   const { run } = useWorkspace();
@@ -358,15 +386,39 @@ export function AuditSummaryForm({ schoolId, audit }: { schoolId: string; audit:
     <ActionForm
       submitLabel="Save gaps and surveys"
       submitVariant="secondary"
-      onSubmit={(v) => run("saveAuditSummary", {
-        schoolId, gaps: v.all("gap"),
+      onSubmit={(v) => {
         // A survey left completely blank is simply not entered yet.
-        surveys: SURVEYS.flatMap(([survey]) => v.text(`${survey}-n`).trim() || v.text(`${survey}-s`).trim() ? [{ survey, respondents: v.number(`${survey}-n`), averageScore: v.number(`${survey}-s`) }] : []),
-      })}
+        const surveys = SURVEY_PARTS.flatMap(({ key }) => {
+          if (!v.text(`${key}-n`).trim() && !v.text(`${key}-s`).trim()) return [];
+          const respondents = v.number(`${key}-n`);
+          return [{ survey: key, respondents, averageScore: surveyAverage(respondents, v.number(`${key}-s`)) }];
+        });
+        const wrong = SURVEY_PARTS.find(({ key }) => surveys.some((s) => s.survey === key && !(s.averageScore >= 0 && s.averageScore <= 100)));
+        if (wrong) return { ok: false, message: `${wrong.title}: the total points must be between 0 and ${SURVEY_POINTS} for each reply.` };
+        return run("saveAuditSummary", { schoolId, kind: audit.kind, gaps: v.all("gap"), gapPillars: v.all("gapPillar").map(Number), surveys });
+      }}
     >
-      <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium text-ink">Up to three priority gaps</legend>{[0, 1, 2].map((i) => <Input key={i} name="gap" aria-label={`Priority gap ${i + 1}`} defaultValue={audit.gaps[i]} />)}</fieldset>
-      <fieldset className="space-y-3"><legend className="mb-2 text-sm font-medium text-ink">Survey totals</legend>
-        {SURVEYS.map(([key, label]) => { const s = audit.surveys.find((x) => x.survey === key); return <div key={key} className="grid gap-3 sm:grid-cols-2"><Field label={`${label}: respondents`}><Input type="number" min={0} name={`${key}-n`} defaultValue={s?.respondents} /></Field><Field label={`${label}: average (%)`}><Input type="number" min={0} max={100} step="any" name={`${key}-s`} defaultValue={s?.averageScore} /></Field></div>; })}
+      <fieldset className="space-y-3">
+        <legend className="mb-2 text-sm font-medium text-ink">Top three gaps</legend>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem]">
+            <Input name="gap" aria-label={`Gap ${i + 1}`} placeholder={`Gap ${i + 1}`} defaultValue={audit.gaps[i]} />
+            <Select name="gapPillar" aria-label={`Pillar of gap ${i + 1}`} defaultValue={audit.gapPillars?.[i] ?? 0}><option value={0}>Choose the pillar</option>{PILLARS.map((p) => <option key={p.number} value={p.number}>{p.number}. {p.shortName}</option>)}</Select>
+          </div>
+        ))}
+      </fieldset>
+      <fieldset className="space-y-4">
+        <legend className="mb-2 text-sm font-medium text-ink">Survey totals</legend>
+        <p className="text-xs text-ink-muted">Add up the points of all sheets: Yes 2, Partly 1, No 0. Enter totals only, never names. At least 5 replies are needed. <Link href={`/school/${schoolId}/audit/surveys`} className="font-medium text-primary underline">Print the surveys</Link></p>
+        {SURVEY_PARTS.map(({ key, title }) => {
+          const s = audit.surveys.find((x) => x.survey === key);
+          return (
+            <div key={key} role="group" aria-label={title}>
+              <p className="mb-1.5 text-sm text-ink">{key === "teacher_ai" ? "Teachers" : "Students"}: {title}{s && <span className="text-ink-muted"> ({Math.round(s.averageScore)}%)</span>}</p>
+              <div className="grid grid-cols-2 gap-3"><Field label="Replies"><Input type="number" min={0} name={`${key}-n`} defaultValue={s?.respondents} /></Field><Field label="Total points"><Input type="number" min={0} name={`${key}-s`} defaultValue={s && surveyTotal(s.respondents, s.averageScore)} /></Field></div>
+            </div>
+          );
+        })}
       </fieldset>
     </ActionForm>
   );

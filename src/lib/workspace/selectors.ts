@@ -21,6 +21,7 @@ import type {
   ActivityRecord,
   ActivityReportRecord,
   AnnualPlanRecord,
+  AuditKind,
   BlockedDateRecord,
   SchoolRecord,
   ScorecardSnapshotRecord,
@@ -119,8 +120,13 @@ export function schoolStaff(state: WorkspaceState, schoolId: string): UserRecord
 
 /* ---------------------------------------------------------------- records */
 
-export function schoolAudit(state: WorkspaceState, schoolId: string) {
-  return state.audits.find((a) => a.schoolId === schoolId);
+export function schoolAudit(state: WorkspaceState, schoolId: string, kind: AuditKind = "baseline") {
+  return state.audits.find((a) => a.schoolId === schoolId && a.kind === kind);
+}
+
+/** The March review opens on 1 March, once the April baseline is agreed. */
+export function canStartMarchReview(state: WorkspaceState, school: SchoolRecord): boolean {
+  return state.today >= `${school.sessionEndsOn.slice(0, 4)}-03-01` && schoolAudit(state, school.id)?.status === "locked" && !schoolAudit(state, school.id, "endline");
 }
 
 export function approvedPlan(state: WorkspaceState, schoolId: string): AnnualPlanRecord | undefined {
@@ -662,8 +668,9 @@ export type LevelSet = { label: string; levels: number[] };
 export function agreedLevels(state: WorkspaceState, schoolId: string): LevelSet[] {
   const audit = schoolAudit(state, schoolId);
   if (audit?.status !== "locked") return [];
-  // Release 1 records one audit a year, so there is no later set to compare with yet.
-  return [{ label: "April", levels: PILLARS.map((p) => audit.pillarLevels[p.number]?.level ?? 1) }];
+  const levels = (a: typeof audit) => PILLARS.map((p) => a.pillarLevels[p.number]?.level ?? 1);
+  const march = schoolAudit(state, schoolId, "endline");
+  return [{ label: "April", levels: levels(audit) }, ...(march?.status === "locked" ? [{ label: "March", levels: levels(march) }] : [])];
 }
 
 /** Decisions and follow-ups for one FTSI office role, using only pages that role can open. */

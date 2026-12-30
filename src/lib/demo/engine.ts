@@ -25,12 +25,14 @@ import {
   canAccessSchool,
   latestScorecard,
   liveSnapshot,
+  canStartMarchReview,
+  schoolAudit,
   schoolHolidays,
   schoolMember,
   sessionUser,
   workingPlan,
 } from "@/lib/workspace/selectors";
-import type { ActivityRecord, AuditRecord, BlockedDateRecord, EvidenceItemRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
+import type { ActivityRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
 
 /** A business rule refused the command. The message is written for the person using the screen. */
 export class RuleError extends Error {}
@@ -160,9 +162,9 @@ function recount(school: SchoolRecord): void {
   school.studentCount = school.classSections.reduce((sum, c) => sum + c.girlsCount + c.boysCount, 0);
 }
 
-function draftAudit(state: WorkspaceState, schoolId: string): AuditRecord {
-  const audit = state.audits.find((a) => a.schoolId === schoolId) ?? fail("Start the readiness audit first.");
-  if (audit.status === "locked") fail("The baseline is locked and can no longer be changed.");
+function draftAudit(state: WorkspaceState, schoolId: string, kind?: AuditKind): AuditRecord {
+  const audit = schoolAudit(state, schoolId, kind) ?? fail("Start the readiness audit first.");
+  if (audit.status === "locked") fail("This audit is locked and can no longer be changed.");
   if (audit.status !== "draft") fail("The audit has been signed. Return it before making changes.");
   return audit;
 }
@@ -590,11 +592,13 @@ export const commands = {
 
   /* ------------------------------------------------ readiness audit */
 
-  startAudit(ctx: Context, input: { schoolId: string; visitOn: string }) {
+  startAudit(ctx: Context, input: { schoolId: string; kind?: AuditKind; visitOn: string }) {
     const school = ctx.school("audit.edit", input.schoolId);
-    if (ctx.state.audits.some((a) => a.schoolId === school.id)) fail("This school already has a readiness audit for the session.");
+    const kind = input.kind ?? "baseline";
+    if (schoolAudit(ctx.state, school.id, kind)) fail("This school already has this audit for the session.");
+    if (kind === "endline" && !canStartMarchReview(ctx.state, school)) fail("The March review opens on 1 March, after the April audit is agreed.");
     ctx.state.audits.push({
-      id: ctx.id("aud"), schoolId: school.id, status: "draft", visitOn: date(input.visitOn, "Visit date"),
+      id: ctx.id("aud"), schoolId: school.id, kind, status: "draft", visitOn: date(input.visitOn, "Visit date"),
       dueOn: addWorkingDays(input.visitOn, 10, schoolHolidays(ctx.state, school.id)), answers: [], pillarLevels: {}, gaps: [], surveys: [],
     });
     ctx.log(school.id, "audit.started", "audits", "Readiness audit started.");
@@ -602,9 +606,9 @@ export const commands = {
   },
 
   /** Saves a group of answers together: if one is refused, none are saved. */
-  saveAuditAnswers(ctx: Context, input: { schoolId: string; answers: Array<{ questionId: string; answer: "yes" | "partly" | "no"; note: string }> }) {
+  saveAuditAnswers(ctx: Context, input: { schoolId: string; kind?: AuditKind; answers: Array<{ questionId: string; answer: "yes" | "partly" | "no"; note: string; /** What the person had on screen. */ seen?: { answer: string; note: string } | null }> }) {
     const school = ctx.school("audit.edit", input.schoolId);
-    const audit = draftAudit(ctx.state, school.id);
+    const audit = draftAudit(ctx.state, school.id, input.kind);
     if (!input.answers.length) fail("Choose at least one answer.");
     for (const given of input.answers) {
       const question = find(ctx.state.auditQuestions, given.questionId, "Question");
@@ -624,32 +628,35 @@ export const commands = {
     return `Answers saved. ${audit.answers.length} of ${ctx.state.auditQuestions.length} answered.`;
   },
 
-  setPillarLevel(ctx: Context, input: { schoolId: string; pillarNumber: number; level: 1 | 2 | 3 | 4 }) {
+  setPillarLevel(ctx: Context, input: { schoolId: string; kind?: AuditKind; pillarNumber: number; level: 1 | 2 | 3 | 4 }) {
     const school = ctx.school("audit.edit", input.schoolId);
     if (ctx.role !== "mentor") fail("Only the mentor can adjust a suggested level.");
-    const row = draftAudit(ctx.state, school.id).pillarLevels[input.pillarNumber] ?? fail("Answer all three questions first.");
+    const row = draftAudit(ctx.state, school.id, input.kind).pillarLevels[input.pillarNumber] ?? fail("Answer all three questions first.");
     if (![1, 2, 3, 4].includes(input.level)) fail("Choose a level from 1 to 4.");
     row.level = input.level;
     ctx.log(school.id, "audit.level_set", "audits", `Pillar ${input.pillarNumber} set to level ${input.level} (suggested ${row.suggestedLevel}).`);
     return `Pillar ${input.pillarNumber} set to level ${input.level}.`;
   },
 
-  saveAuditSummary(ctx: Context, input: { schoolId: string; gaps: string[]; surveys: AuditRecord["surveys"] }) {
+  saveAuditSummary(ctx: Context, input: { schoolId: string; kind?: AuditKind; gaps: string[]; gapPillars?: number[]; surveys: AuditRecord["surveys"] }) {
     const school = ctx.school("audit.edit", input.schoolId);
-    const audit = draftAudit(ctx.state, school.id);
-    audit.gaps = input.gaps.filter((g) => g.trim()).slice(0, 3).map((g) => text(g, "Priority gap", 5, 200));
+    const audit = draftAudit(ctx.state, school.id, input.kind);
+    const gaps = input.gaps.map((g, i) => ({ g, pillar: input.gapPillars?.[i] ?? 0 })).filter(({ g }) => g.trim()).slice(0, 3);
+    audit.gaps = gaps.map(({ g }) => text(g, "Priority gap", 5, 200));
+    audit.gapPillars = gaps.map(({ pillar }) => pillar);
     audit.surveys = input.surveys.map((s) => {
       if (!(s.averageScore >= 0 && s.averageScore <= 100)) fail("Survey averages must be between 0 and 100.");
-      return { ...s, respondents: count(s.respondents, "Survey respondents") };
+      if (count(s.respondents, "Survey respondents") < 5) fail("Each survey needs at least 5 replies, so that nobody can be identified.");
+      return { ...s };
     });
     ctx.log(school.id, "audit.updated", "audits", "Priority gaps and survey totals saved.");
     return "Gaps and survey totals saved.";
   },
 
-  signAudit(ctx: Context, input: { schoolId: string }) {
+  signAudit(ctx: Context, input: { schoolId: string; kind?: AuditKind }) {
     const school = ctx.school("audit.sign", input.schoolId);
-    const audit = ctx.state.audits.find((a) => a.schoolId === school.id) ?? fail("Start the readiness audit first.");
-    if (audit.status === "locked") fail("The baseline is already locked.");
+    const audit = schoolAudit(ctx.state, school.id, input.kind) ?? fail("Start the readiness audit first.");
+    if (audit.status === "locked") fail("This audit is already locked.");
     const open = ctx.state.auditQuestions.length - audit.answers.length;
     if (open) fail(`${open} ${open === 1 ? "question is" : "questions are"} still unanswered.`);
     if (!audit.gaps.length) fail("Record at least one priority gap before signing.");
@@ -670,18 +677,23 @@ export const commands = {
     if (audit.signedByMentorAt && audit.signedByPrincipalAt) {
       audit.status = "locked";
       audit.lockedAt = ctx.now;
+      if (audit.kind === "endline") {
+        ctx.log(school.id, "audit.locked", "audits", "March review signed by both parties and locked.");
+        ctx.notifyRole(school.id, "coordinator", "The March review is agreed.", "audit_locked", `/school/${school.id}/audit`);
+        return "Signed. The March review is now locked.";
+      }
       ctx.log(school.id, "audit.locked", "audits", "Readiness baseline signed by both parties and locked.");
       ctx.notifyRole(school.id, "coordinator", "The readiness baseline is locked. Start the year plan.", "audit_locked", `/school/${school.id}/plan`, "high");
       return "Signed. The baseline is now locked.";
     }
     ctx.log(school.id, "audit.signed", "audits", `Readiness audit signed by the ${ROLE_META[ctx.role].label}.`);
-    ctx.notifyRole(school.id, other, "Readiness audit is waiting for your signature", "audit_signed", `/school/${school.id}/audit`, "high");
+    ctx.notifyRole(school.id, other, `${audit.kind === "endline" ? "March review" : "Readiness audit"} is waiting for your signature`, "audit_signed", `/school/${school.id}/audit`, "high");
     return `Signed. The ${other === "mentor" ? "mentor" : "Principal"} still has to sign.`;
   },
 
-  returnAudit(ctx: Context, input: { schoolId: string; reason: string }) {
+  returnAudit(ctx: Context, input: { schoolId: string; kind?: AuditKind; reason: string }) {
     const school = ctx.school("audit.sign", input.schoolId);
-    const audit = ctx.state.audits.find((a) => a.schoolId === school.id);
+    const audit = schoolAudit(ctx.state, school.id, input.kind);
     if (!audit || !["verified", "principal_signed"].includes(audit.status)) return fail("Only a signed audit that is not yet locked can be returned.");
     audit.returnReason = text(input.reason, "Reason", 10, 400);
     audit.status = "draft";
@@ -694,11 +706,30 @@ export const commands = {
     return "Audit returned. Earlier signatures were cleared.";
   },
 
+  addSuggestion(ctx: Context, input: { schoolId: string; pillarNumber: number; text: string; source: "audit" | "activity" | "scorecard" }) {
+    const school = ctx.school("audit.edit", input.schoolId);
+    if (!PILLARS.some((p) => p.number === input.pillarNumber)) fail("Choose a pillar.");
+    const idea = text(input.text, "Suggestion", 5, 300);
+    if (ctx.state.planSuggestions.some((s) => s.schoolId === school.id && s.pillarNumber === input.pillarNumber && s.text === idea)) fail("This is already in the year plan suggestions.");
+    ctx.state.planSuggestions.push({ id: ctx.id("sg"), schoolId: school.id, pillarNumber: input.pillarNumber, source: input.source, text: idea, status: "open" });
+    ctx.log(school.id, "plan.suggested", "plan_suggestions", `Suggestion added for Pillar ${input.pillarNumber}.`);
+    return `Added to the suggestions for Pillar ${input.pillarNumber}.`;
+  },
+
+  closeSuggestion(ctx: Context, input: { id: string; used: boolean }) {
+    const row = find(ctx.state.planSuggestions, input.id, "Suggestion");
+    ctx.school("plan.edit", row.schoolId);
+    if (row.status !== "open") fail("This suggestion is already closed.");
+    row.status = input.used ? "used" : "dismissed";
+    ctx.log(row.schoolId, "plan.suggestion_closed", "plan_suggestions", `Suggestion for Pillar ${row.pillarNumber} closed.`);
+    return input.used ? "Marked as planned." : "Suggestion removed.";
+  },
+
   /* ---------------------------------------------------- year plan */
 
   startPlan(ctx: Context, input: { schoolId: string }) {
     const school = ctx.school("plan.edit", input.schoolId);
-    if (ctx.state.audits.find((a) => a.schoolId === school.id)?.status !== "locked") fail("Lock the readiness baseline before planning.");
+    if (schoolAudit(ctx.state, school.id)?.status !== "locked") fail("Lock the readiness baseline before planning.");
     if (workingPlan(ctx.state, school.id)) fail("Finish the open plan version first.");
     const approved = approvedPlan(ctx.state, school.id);
     const version = Math.max(0, ...ctx.state.annualPlans.filter((p) => p.schoolId === school.id).map((p) => p.version)) + 1;
