@@ -465,6 +465,15 @@ export interface Database {
           scan_status: "pending" | "clean" | "blocked";
         }
       >;
+      help_messages: TableDef<
+        SchoolScopedCols & {
+          activity_id: string | null;
+          pillar_id: string | null;
+          side: "school" | "mentor";
+          author_id: string;
+          text: string;
+        }
+      >;
       evidence_items: TableDef<
         SchoolScopedCols & {
           session_id: string;
@@ -478,6 +487,8 @@ export interface Database {
           has_student_media: boolean;
           consent_confirmed: boolean;
           status: "added" | "accepted" | "returned";
+          link_broken_at: string | null;
+          link_broken_by: string | null;
           review_note: string | null;
           reviewed_by: string | null;
           reviewed_at: string | null;
@@ -527,6 +538,7 @@ export interface Database {
       actions: TableDef<
         SchoolScopedCols & {
           source_type: "audit" | "check_in" | "visit" | "scorecard" | "manual";
+          pillar_id: string | null;
           source_id: string | null;
           title: string;
           owner_id: string;
@@ -685,6 +697,9 @@ export interface Database {
       rpc_add_registration_note: { Args: { p_id: string; p_text: string }; Returns: undefined };
       rpc_set_registration_status: { Args: { p_id: string; p_status: string; p_reason?: string }; Returns: undefined };
       rpc_approve_registration: { Args: { p_id: string; p_is_different_school: boolean }; Returns: string };
+      rpc_run_daily: { Args: Record<string, never>; Returns: Json };
+      rpc_claim_digests: { Args: { p_limit: number }; Returns: Array<{ user_id: string; email: string; full_name: string; ids: string[]; items: Array<{ title: string; path: string }> }> };
+      rpc_release_digest: { Args: { p_ids: string[] }; Returns: undefined };
       rpc_run: { Args: { p_name: string; p: Json }; Returns: string };
       rpc_create_invitation: { Args: { p_role: string; p_school_id: string | null; p_email: string; p_full_name: string; p_token_hash: string }; Returns: string };
       rpc_resend_invitation: { Args: { p_id: string; p_token_hash: string }; Returns: undefined };

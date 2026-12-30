@@ -1,11 +1,13 @@
 "use client";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { isInternalRole } from "@/lib/constants/roles";
 import { formatDisplayDate } from "@/lib/dates";
 import type { ActivityRecord, EvidenceItemRecord } from "@/lib/workspace/types";
-import { ActionForm, EvidenceLink, Facts, Field, ReasonButton } from "@/components/shared/kit";
+import { ActionForm, ConfirmButton, EvidenceLink, Facts, Field, ReasonButton } from "@/components/shared/kit";
 import { useWorkspace } from "@/components/workspace/context";
 
 export function ReportFacts({ activity }: { activity: ActivityRecord }) {
@@ -66,9 +68,11 @@ export function EvidenceDecision({ item }: { item: EvidenceItemRecord }) {
 }
 
 export function EvidenceSource({ item }: { item: EvidenceItemRecord }) {
+  const { state, session, run } = useWorkspace();
+  const report = state.schools.find((s) => s.id === item.schoolId)?.status === "active" && (session.role === "mentor" || !isInternalRole(session.role));
   return (
     <div className="space-y-0.5 text-xs text-ink-muted">
-      {item.url ? <EvidenceLink url={item.url} /> : <span>Held at school</span>}
+      {item.url ? <span className="flex flex-wrap items-center gap-x-3"><EvidenceLink url={item.url} />{item.linkBrokenAt ? <Badge variant="danger">Link does not open</Badge> : report && <ConfirmButton label="Report a broken link" title="Report a broken link?" description="Use this when the link does not open for you. The Coordinator replaces it." confirmLabel="Report" onConfirm={() => run("reportBrokenLink", { id: item.id })} />}</span> : <span>Held at school</span>}
       <p>{formatDisplayDate(item.evidenceOn)}{item.hasStudentMedia ? ", parental consent confirmed" : ""}</p>
     </div>
   );

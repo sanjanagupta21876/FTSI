@@ -14,6 +14,8 @@ import { DEMO_TODAY, demoNow } from "./clock";
 import { ACTIVITY_CHECKS, ONBOARDING_ITEMS, SCORECARD_QUESTIONS, makePlanTargets } from "@/lib/workspace/reference";
 import {
   ACTIVITY_TYPES,
+  helpThread,
+  visitCounts,
   blockedDateFor,
   canPrepareQuarter,
   canWorkOnActivity,
@@ -1148,7 +1150,7 @@ export const commands = {
     if (ctx.role === "pillar_lead" && !leadsPillar(school, ctx.userId, requirement.pillarNumber)) fail("You can only add evidence for the pillars you lead.");
     const existing = input.id ? find(ctx.state.evidenceItems, input.id, "Evidence") : undefined;
     if (existing && existing.schoolId !== school.id) fail("Evidence not found.");
-    if (existing?.status === "accepted") fail("Accepted evidence cannot be changed.");
+    if (existing?.status === "accepted" && !existing.linkBrokenAt) fail("Accepted evidence cannot be changed.");
     const evidenceOn = date(input.evidenceOn, "Evidence date");
     if (evidenceOn > DEMO_TODAY || evidenceOn < school.sessionStartsOn) fail("The evidence date must fall in this session and cannot be in the future.");
     const url = input.url?.trim() ?? "";
@@ -1161,7 +1163,7 @@ export const commands = {
       id: existing?.id ?? ctx.id("ev"), schoolId: school.id, requirementId: requirement.id, title: requirement.label,
       ...(activity ? { activityId: activity.id } : {}),
       evidenceOn, storage: input.storage, ...(input.storage === "link" ? { url } : {}),
-      hasStudentMedia: input.hasStudentMedia, consentConfirmed: input.hasStudentMedia && input.consentConfirmed, status: "added",
+      hasStudentMedia: input.hasStudentMedia, consentConfirmed: input.hasStudentMedia && input.consentConfirmed, sentAt: ctx.now, status: "added",
     };
     if (existing) ctx.state.evidenceItems = ctx.state.evidenceItems.map((e) => (e.id === existing.id ? item : e));
     else ctx.state.evidenceItems.push(item);
@@ -1181,6 +1183,39 @@ export const commands = {
     ctx.log(item.schoolId, `evidence.${item.status}`, "evidence_items", `Evidence ${item.status}: ${item.title}.`);
     ctx.notifyRole(item.schoolId, "coordinator", `Evidence ${item.status}: ${item.title}`, `evidence_${item.status}`, `/school/${item.schoolId}/evidence`, input.accept ? "normal" : "high");
     return `Evidence ${item.status}.`;
+  },
+
+  reportBrokenLink(ctx: Context, input: { id: string }) {
+    const item = find(ctx.state.evidenceItems, input.id, "Evidence");
+    const school = ctx.state.schools.find((s) => s.id === item.schoolId);
+    if (!canAccessSchool(ctx.state, ctx.session, item.schoolId) || !(ctx.role === "mentor" || !isInternalRole(ctx.role))) fail("Evidence not found.");
+    if (school?.status !== "active") fail("This school is not active.");
+    if (!item.url) fail("This record has no link.");
+    if (item.linkBrokenAt) fail("This link is already reported. The school will replace it.");
+    item.linkBrokenAt = ctx.now;
+    ctx.log(item.schoolId, "evidence.link_broken", "evidence_items", `Link reported broken: ${item.title}.`);
+    ctx.notifyRole(item.schoolId, "coordinator", `A link does not open: ${item.title}`, "evidence_link_broken", `/school/${item.schoolId}/evidence`, "high");
+    return "Thank you. The Coordinator will replace the link.";
+  },
+
+  writeHelp(ctx: Context, input: { schoolId: string; activityId?: string; pillarNumber?: number; text: string }) {
+    const school = ctx.school("help.write", input.schoolId);
+    const activity = input.activityId ? find(ctx.state.activities, input.activityId, "Activity") : undefined;
+    if (activity && activity.schoolId !== school.id) fail("Activity not found.");
+    const pillar = activity ? undefined : PILLARS.find((p) => p.number === input.pillarNumber) ?? fail("Choose a pillar.");
+    const side = ctx.role === "mentor" ? ("mentor" as const) : ("school" as const);
+    const about = { schoolId: school.id, ...(activity ? { activityId: activity.id } : { pillarNumber: pillar!.number }) };
+    if (side === "mentor" && !helpThread(ctx.state, about).length) fail("The Coordinator starts the question. Use a check-in or an action to write to the school first.");
+    ctx.state.helpMessages.push({ id: ctx.id("help"), ...about, side, authorName: ctx.actor, text: text(input.text, "Message", 5, 400), at: ctx.now });
+    const name = activity?.title ?? pillar!.name;
+    const path = `/school/${school.id}/${activity ? `activities/${activity.id}` : `pillars/${pillar!.number}`}`;
+    ctx.log(school.id, "help.written", "help_messages", `Help needed: ${name}.`);
+    if (side === "mentor") {
+      ctx.notifyRole(school.id, "coordinator", `Your mentor answered: ${name}`, "help_answered", path);
+      return "Answer sent to the Coordinator.";
+    }
+    ctx.notifyRole(school.id, "mentor", `Help needed: ${name}`, "help_needed", path, "high");
+    return "Sent to your mentor.";
   },
 
   saveLabWeek(ctx: Context, input: { schoolId: string; weekStartsOn: string; timetabled: number; used: number }) {
@@ -1232,15 +1267,14 @@ export const commands = {
     if (date(input.heldOn, "Visit date") > DEMO_TODAY || input.heldOn.slice(0, 7) !== visit.month.slice(0, 7)) fail("The visit date must fall in the planned month and cannot be in the future.");
     const notes = input.pillarNotes.filter((n) => n.mainResult.trim());
     if (!notes.length) fail("Record the result for at least one pillar.");
-    const inMonth = ctx.state.activities.filter((a) => a.schoolId === school.id && a.plannedOn.slice(0, 7) === visit.month.slice(0, 7) && !["draft", "submitted", "cancelled"].includes(a.status));
     visit.heldOn = input.heldOn;
     visit.observation = text(input.observation, "Overall observation", 10);
     visit.pillarNotes = notes.map((n) => {
-      const own = inMonth.filter((a) => a.pillarNumber === n.pillarNumber);
+      const counts = visitCounts(ctx.state, school.id, visit.month, n.pillarNumber);
       return {
         pillarNumber: n.pillarNumber,
-        plannedCount: own.length,
-        doneCount: own.filter((a) => a.report && a.report.status !== "returned").length,
+        plannedCount: counts.planned,
+        doneCount: counts.done,
         mainResult: text(n.mainResult, "Main result", 5, 300),
         helpNeeded: optionalText(n.helpNeeded, "Help needed"),
       };
@@ -1295,6 +1329,7 @@ export const commands = {
       cause: text(input.cause, "Cause", 10, 400), ownerId: ctx.owner(school.id, input.ownerId), startsOn: DEMO_TODAY, dueOn: input.dueOn,
       expectedResult: text(input.expectedResult, "Expected result", 10, 400), status: "open",
     });
+    ctx.notify(input.ownerId, `You own a recovery plan for Pillar ${input.pillarNumber}`, "recovery_created", `/school/${school.id}/actions`);
     ctx.log(school.id, "recovery.created", "recovery_plans", `Recovery plan opened for Pillar ${input.pillarNumber}.`);
     ctx.notifyRole(school.id, "principal", `Recovery plan opened for Pillar ${input.pillarNumber}`, "recovery_created", `/school/${school.id}/actions`);
     return "Recovery plan opened.";

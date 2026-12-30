@@ -27,6 +27,7 @@ import type {
   SchoolRecord,
   ScorecardSnapshotRecord,
   ActingAs,
+  EvidenceItemRecord,
   ImprovementRecord,
   WorkspaceState,
   UserRecord,
@@ -697,12 +698,47 @@ export function schoolProblems(state: WorkspaceState, schoolId: string, limit = 
 }
 
 /** The single best reason for a mentor to open a school now, and what to do there. */
+/** A pillar's activities in the month of a visit: how many were agreed, and how many were done and reported. */
+export function visitCounts(state: WorkspaceState, schoolId: string, month: string, pillarNumber: number) {
+  const rows = state.activities.filter((a) => a.schoolId === schoolId && a.pillarNumber === pillarNumber && a.plannedOn.slice(0, 7) === month.slice(0, 7) && !["draft", "submitted", "cancelled"].includes(a.status));
+  return { planned: rows.length, done: rows.filter((a) => a.report && a.report.status !== "returned").length };
+}
+
+type HelpTopic = { schoolId: string; activityId?: string; pillarNumber?: number };
+
+export function helpThread(state: WorkspaceState, about: HelpTopic) {
+  return state.helpMessages.filter((h) => h.schoolId === about.schoolId && h.activityId === about.activityId && h.pillarNumber === about.pillarNumber);
+}
+
+/** Questions from a school that the mentor has not answered yet, oldest first. */
+export function openQuestions(state: WorkspaceState, schoolId: string) {
+  const last = new Map(state.helpMessages.filter((h) => h.schoolId === schoolId).map((h) => [h.activityId ?? h.pillarNumber, h]));
+  return [...last.values()].filter((h) => h.side === "school").map((h) => ({
+    ...h,
+    about: h.activityId ? state.activities.find((a) => a.id === h.activityId)?.title ?? "An activity" : PILLARS[(h.pillarNumber ?? 1) - 1]!.name,
+    href: `/school/${schoolId}/${h.activityId ? `activities/${h.activityId}` : `pillars/${h.pillarNumber}`}`,
+  }));
+}
+
+export type ReviewItem = { kind: "report"; id: string; schoolId: string; at: string; activity: ActivityRecord } | { kind: "evidence"; id: string; schoolId: string; at: string; item: EvidenceItemRecord };
+
+/** Reports and evidence waiting for this mentor, oldest first. */
+export function reviewQueue(state: WorkspaceState, session: ActingAs): ReviewItem[] {
+  const ids = new Set(visibleSchools(state, session).map((s) => s.id));
+  return [
+    ...state.activities.filter((a) => ids.has(a.schoolId) && a.status === "report_submitted").map((a) => ({ kind: "report" as const, id: a.id, schoolId: a.schoolId, at: a.report?.submittedAt ?? a.plannedOn, activity: a })),
+    ...state.evidenceItems.filter((e) => ids.has(e.schoolId) && e.status === "added").map((e) => ({ kind: "evidence" as const, id: e.id, schoolId: e.schoolId, at: e.sentAt ?? e.evidenceOn, item: e })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+}
+
 export function mentorNextAction(state: WorkspaceState, schoolId: string): { reason: string; action: string; href: string } {
   const own = `/mentor/schools/${schoolId}`;
   const w = schoolWorkload(state, schoolId);
   const toReview = w.reportsToReview + w.evidenceToReview;
   const behind = behindPillars(state, schoolId);
   const audit = schoolAudit(state, schoolId);
+  const question = openQuestions(state, schoolId)[0];
+  if (question) return { reason: `Help needed: ${question.about}`, action: "Answer", href: question.href };
   if (w.reportsOverdue) return { reason: `${count(w.reportsOverdue, "report")} overdue`, action: "Call the coordinator", href: `${own}/check-ins/new` };
   if (w.overdueActions) return { reason: `${count(w.overdueActions, "agreed action")} overdue`, action: "Follow up", href: own };
   if (behind.length) return { reason: `${PILLARS[behind[0]!.pillarNumber - 1]!.name} is behind plan`, action: "Plan support", href: own };

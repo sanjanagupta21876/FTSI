@@ -17,6 +17,7 @@ import { clearDraft } from "@/lib/form-draft";
 import { ACTIVITY_TYPES, activityNext, canWorkOnActivity, cyclePosition } from "@/lib/workspace/selectors";
 import type { ActivityRecord } from "@/lib/workspace/types";
 import { useWorkspace } from "./context";
+import { HelpThread } from "./help";
 import { ReportDecision, ReportFacts } from "./reviews";
 import { ReportButton, UpdateButton, reportDraftKey } from "./school-forms";
 
@@ -118,6 +119,7 @@ export function SchoolActivity({ schoolId, id }: { schoolId: string; id: string 
         <Facts items={[["Goal", a.objective], ["Result", a.expectedOutcome], ["Date and time", `${formatDisplayDate(a.plannedOn)}, ${a.startTime}`], ["Venue", a.venue], ["Teacher", teacher], ["Classes", a.sectionsCovered.join(", ") || "Teachers only"], ...(a.linkedPillars.length ? [["Also supports", a.linkedPillars.map((n) => PILLARS[n - 1]?.shortName).join(", ")] as [string, string]] : []), ...(a.clashOverrideReason ? [["Reason for a blocked date", a.clashOverrideReason] as [string, string]] : []), ...(a.approvedByName ? [["Approved by", a.approvedByName] as [string, string]] : [])]} />
         <ul className="mt-5 grid gap-2 border-t border-border pt-4 text-sm sm:grid-cols-2 sm:gap-x-8">{a.checks.map((c) => <li key={c.key} className="flex items-start justify-between gap-3"><span>{c.label}{!c.isDone && c.notNeededReason && <span className="block text-xs text-ink-muted">{c.notNeededReason}</span>}</span><Badge variant={c.isDone ? "success" : "neutral"}>{c.isDone ? "Done" : c.notNeededReason ? "Not needed" : "Open"}</Badge></li>)}</ul>
       </Section>
+      <HelpThread schoolId={schoolId} activityId={a.id} />
       {cancellable && <ReasonButton label="Cancel activity" title="Cancel this activity?" description="It stays in the records as cancelled." variant="ghost" onSubmit={(why) => run("cancelActivity", { id: a.id, reason: why })} />}
     </div>
   );

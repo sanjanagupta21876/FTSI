@@ -1,22 +1,9 @@
 import { SchoolLab } from "@/components/workspace/school";
 import { isDemoMode } from "@/lib/env";
-import { PhaseModulePage } from "@/components/shared/phase-module-page";
+import { LiveSchool } from "@/lib/workspace/live/pages";
 
-export default async function SchoolLabLogPage({ params }: { params: Promise<{ schoolId: string }> }) {
-  const { schoolId } = await params;
-  if (isDemoMode()) return <SchoolLab schoolId={schoolId} />;
-  return (
-    <PhaseModulePage
-      title="Innovation lab utilisation log"
-      description="Weekly record of timetabled versus used innovation lab periods (feeds Scorecard Area 6)."
-      screenId="C10"
-      phase="Phase 4 — Monitoring"
-      breadcrumbs={[{ label: "School", href: `/school/${schoolId}` }, { label: "Lab log" }]}
-      backHref={`/school/${schoolId}`}
-      details={[
-        "Database CHECK prevents used periods from exceeding timetabled periods.",
-        "Zero timetabled periods display 'Not enough data', never 0%.",
-      ]}
-    />
-  );
+export default async function Page({ params }: { params: Promise<{ schoolId: string }> }) {
+  const p = await params;
+  const screen = <SchoolLab schoolId={p.schoolId} />;
+  return isDemoMode() ? screen : <LiveSchool schoolId={p.schoolId} page="lab">{screen}</LiveSchool>;
 }

@@ -164,6 +164,9 @@ export function createInitialDemoState(): WorkspaceState {
     ],
     planSuggestions: [],
     improvements: structuredClone(IMPROVEMENTS),
+    helpMessages: [
+      { id: "help-1", schoolId: "sch-horizon", activityId: "act-h-21", side: "school", authorName: USERS.find((u) => u.id === "u-h-coord")?.fullName ?? "", text: "The bus company wants a letter from FTSI. Can you send one?", at: "2026-12-24T06:30:00Z" },
+    ],
     tasks: [],
     audits: [
       audit("sch-horizon", "2026-04-18", "2026-05-01", ["yyp", "yyp", "ypp", "ppn", "ypn", "ypp"],

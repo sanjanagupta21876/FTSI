@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { PillarMark } from "@/components/shared/pillar-mark";
+import { EmptyState } from "@/components/shared/states";
 import { StatusLabel } from "@/components/shared/status-label";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -13,7 +14,7 @@ import { Table, Td } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
 import { PILLARS } from "@/lib/constants/pillars";
 import { addPlainDays, formatDisplayDate } from "@/lib/dates";
-import { behindPillars, currentProgress, currentStageName, recommendations, schoolAudit, schoolWorkload, supportNeed, visibleSchools } from "@/lib/workspace/selectors";
+import { behindPillars, currentProgress, currentStageName, recommendations, reviewQueue, schoolAudit, schoolWorkload, supportNeed, visitCounts, visibleSchools } from "@/lib/workspace/selectors";
 import { ActionForm, BandLabel, BarList, Field, Muted, Section, StatRow, score } from "@/components/shared/kit";
 import { EvidenceDecision, EvidenceSource, ReportDecision, ReportFacts } from "./reviews";
 import { ActionTable, CheckInList, RecoveryList, VisitList } from "./school-actions";
@@ -43,45 +44,38 @@ export function useMentorSchools() {
 }
 
 export function MentorReviews() {
-  const { state, rows } = useMentorSchools();
-  const ids = new Set(rows.map((r) => r.school.id));
-  const name = (id: string) => state.schools.find((s) => s.id === id)?.name;
-  const reports = state.activities.filter((a) => ids.has(a.schoolId) && a.status === "report_submitted");
-  const evidence = state.evidenceItems.filter((e) => ids.has(e.schoolId) && e.status === "added");
+  const { state, session } = useWorkspace();
+  const [at, setAt] = React.useState(0);
+  const queue = reviewQueue(state, session);
+  // A decision takes the record out of the queue, so the next one moves into its place.
+  const index = Math.min(at, queue.length - 1);
+  const current = queue[index];
+  const school = state.schools.find((s) => s.id === current?.schoolId)?.name;
   return (
-    <div className="space-y-6">
-      <PageHeader title="Review queue" description="Accept a record, or return it with a reason. Only accepted records count towards scorecards." breadcrumbs={[{ label: "Schools", href: "/mentor" }, { label: "Review queue" }]} />
-      <Tabs
-        label="Review queue"
-        items={[
-          {
-            value: "reports", label: "Activity reports", count: reports.length,
-            content: reports.length ? (
-              <div className="space-y-5">
-                {reports.map((a) => (
-                  <Section key={a.id} title={a.title} description={`${name(a.schoolId)}, submitted by ${state.users.find((u) => u.id === a.teacherId)?.fullName}`} action={<ReportDecision activity={a} />}>
-                    <div className="mb-4"><PillarMark number={a.pillarNumber} /><p className="mt-1 text-sm text-ink"><span className="text-ink-muted">Expected outcome: </span>{a.expectedOutcome}</p></div>
-                    <ReportFacts activity={a} />
-                  </Section>
-                ))}
-              </div>
-            ) : <Muted>No activity reports are waiting.</Muted>,
-          },
-          {
-            value: "evidence", label: "Evidence", count: evidence.length,
-            content: evidence.length ? (
-              <div className="space-y-5">
-                {evidence.map((e) => (
-                  <Section key={e.id} title={e.title} description={name(e.schoolId)} action={<EvidenceDecision item={e} />}>
-                    <PillarMark number={state.evidenceRequirements.find((r) => r.id === e.requirementId)?.pillarNumber ?? null} />
-                    <EvidenceSource item={e} />
-                  </Section>
-                ))}
-              </div>
-            ) : <Muted>No evidence is waiting.</Muted>,
-          },
-        ]}
-      />
+    <div className="max-w-4xl space-y-5">
+      <PageHeader title="Review queue" description="Oldest first. Only accepted records count towards scorecards." breadcrumbs={[{ label: "Schools", href: "/mentor" }, { label: "Review queue" }]} />
+      {!current && <EmptyState title="Nothing is waiting" description="New reports and evidence from your schools appear here." />}
+      {current && (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <Button variant="secondary" size="sm" disabled={index === 0} onClick={() => setAt(index - 1)}>Previous</Button>
+            <p aria-live="polite" className="text-sm font-medium text-ink">{index + 1} of {queue.length}</p>
+            <Button variant="secondary" size="sm" disabled={index === queue.length - 1} onClick={() => setAt(index + 1)}>Next</Button>
+          </div>
+          {current.kind === "report" ? (
+            <Section key={current.id} title={current.activity.title} description={`Activity report. ${school}. Sent by ${state.users.find((u) => u.id === current.activity.teacherId)?.fullName ?? "the school"} on ${formatDisplayDate(current.at)}.`}>
+              <div className="mb-4 space-y-1"><PillarMark number={current.activity.pillarNumber} /><p className="text-sm text-ink"><span className="text-ink-muted">Expected result: </span>{current.activity.expectedOutcome}</p></div>
+              <ReportFacts activity={current.activity} />
+              <div className="mt-5 border-t border-border pt-4"><ReportDecision activity={current.activity} /></div>
+            </Section>
+          ) : (
+            <Section key={current.id} title={current.item.title} description={`Evidence. ${school}. Sent on ${formatDisplayDate(current.at)}.`}>
+              <div className="space-y-2"><PillarMark number={state.evidenceRequirements.find((r) => r.id === current.item.requirementId)?.pillarNumber ?? null} /><EvidenceSource item={current.item} /></div>
+              <div className="mt-5 border-t border-border pt-4"><EvidenceDecision item={current.item} /></div>
+            </Section>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -90,6 +84,10 @@ function VisitActions({ schoolId }: { schoolId: string }) {
   const today = useToday();
   const { state, run } = useWorkspace();
   const planned = state.visits.find((v) => v.schoolId === schoolId && v.status === "planned");
+  const monthCounts = (pillar: number) => {
+    const { planned: all, done } = visitCounts(state, schoolId, planned?.month ?? today, pillar);
+    return all ? `${done} of ${all} activities done` : "no activities this month";
+  };
   if (!planned)
     return (
       <Modal title="Plan a monthly visit" trigger={<Button size="sm" variant="secondary">Plan visit</Button>}>
@@ -114,7 +112,8 @@ function VisitActions({ schoolId }: { schoolId: string }) {
             <legend className="text-sm font-medium text-ink">Pillar notes (at least one)</legend>
             {PILLARS.map((p) => (
               <div key={p.number} className="grid gap-2 sm:grid-cols-2">
-                <Input name={`result-${p.number}`} aria-label={`${p.name}: main result`} placeholder={`${p.shortName}: main result`} />
+                <p className="text-sm sm:col-span-2"><span className="font-medium text-ink">{p.name}</span><span className="text-ink-muted">: {monthCounts(p.number)}</span></p>
+                <Input name={`result-${p.number}`} aria-label={`${p.name}: main result`} placeholder="Main result" />
                 <Input name={`help-${p.number}`} aria-label={`${p.name}: help needed`} placeholder="Help needed (optional)" />
               </div>
             ))}

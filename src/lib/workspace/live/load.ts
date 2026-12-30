@@ -59,12 +59,12 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
 
   const [
     schools, sessions, setup, classes, clubs, leads, members, mentors, invitations, blocked, audits, answers, levels, surveys,
-    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions, improvements, planSteps, tasks,
+    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions, improvements, helpMessages, planSteps, tasks,
   ] = await Promise.all([
     read("schools", "id"), read("academic_sessions"), read("onboarding_items"), read("class_sections"), read("club_chapters"), read("pillar_leads"),
     read("school_memberships"), read("mentor_assignments"), read("invitations"), read("blocked_dates"), read("audits"), read("audit_answers"), read("audit_levels"), read("survey_totals"),
     read("annual_plans"), read("plan_targets"), read("activities"), read("activity_sections"), read("activity_checks"), read("activity_reports"), read("evidence_items"), read("lab_period_logs"),
-    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"), read("activity_improvements"), read("plan_steps"),
+    read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"), read("activity_improvements"), read("help_messages"), read("plan_steps"),
     // One school has a few hundred tasks a year. Pages about all schools need only a mentor's own open ones.
     schoolId ? read("school_tasks") : acting.role === "mentor" ? all(db.from("school_tasks").select("*").eq("owner_id", context.userId).eq("status", "open").order("id")) : [],
   ]);
@@ -239,6 +239,9 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       id: i.id, schoolId: i.school_id, activityId: i.activity_id, type: i.activity_type as ActivityRecord["type"], stepCode: i.template_id ? stepCode.get(i.template_id) : undefined,
       text: i.text, proposedSide: i.proposed_side, proposedByName: name(i.proposed_by) ?? "", agreedByName: name(i.agreed_by), agreedAt: plain(i.agreed_at),
     })),
+    helpMessages: helpMessages
+      .map((h) => ({ id: h.id, schoolId: h.school_id, activityId: plain(h.activity_id), pillarNumber: h.pillar_id ? numberOf(h.pillar_id) : undefined, side: h.side, authorName: name(h.author_id) ?? "", text: h.text, at: h.created_at }))
+      .sort((a, b) => a.at.localeCompare(b.at)),
     evidenceRequirements: requirements.map((r) => ({
       id: r.id, pillarNumber: r.pillar_id ? numberOf(r.pillar_id) : null, key: r.key, label: r.label, requiresLinkForStudentMedia: r.requires_link_for_student_media,
     })),
@@ -246,7 +249,7 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       e.requirement_id && e.storage !== "file"
         ? [{
             id: e.id, schoolId: e.school_id, requirementId: e.requirement_id, activityId: plain(e.activity_id), title: e.title, evidenceOn: e.evidence_on, storage: e.storage,
-            url: plain(e.url), hasStudentMedia: e.has_student_media, consentConfirmed: e.consent_confirmed, status: e.status, reviewNote: plain(e.review_note),
+            url: plain(e.url), hasStudentMedia: e.has_student_media, consentConfirmed: e.consent_confirmed, sentAt: e.updated_at, linkBrokenAt: plain(e.link_broken_at), status: e.status, reviewNote: plain(e.review_note),
             reviewedByName: name(e.reviewed_by), reviewedAt: plain(e.reviewed_at),
           }]
         : [],
@@ -260,7 +263,7 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
         .sort((a, b) => a.pillarNumber - b.pillarNumber),
       principalAgreedByName: name(v.principal_agreed_by), principalAgreedAt: plain(v.principal_agreed_at),
     })),
-    actions: actions.map((a) => ({ id: a.id, schoolId: a.school_id, sourceType: a.source_type, title: a.title, ownerId: a.owner_id, dueOn: a.due_on, status: a.status, completedAt: plain(a.completed_at) })),
+    actions: actions.map((a) => ({ id: a.id, schoolId: a.school_id, sourceType: a.source_type, title: a.title, ownerId: a.owner_id, dueOn: a.due_on, status: a.status, ...(a.pillar_id ? { pillarNumber: numberOf(a.pillar_id) } : {}), completedAt: plain(a.completed_at) })),
     recoveryPlans: live(recovery).map((r) => ({
       id: r.id, schoolId: r.school_id, pillarNumber: numberOf(r.pillar_id), quarter: r.quarter, cause: r.cause, ownerId: r.owner_id, startsOn: r.starts_on, dueOn: r.due_on,
       expectedResult: r.expected_result, status: r.status, actualResult: plain(r.actual_result),

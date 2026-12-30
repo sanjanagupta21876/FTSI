@@ -332,6 +332,9 @@ export type ImprovementRecord = {
   agreedAt?: string;
 };
 
+/** One line of a "Help needed" question about an activity or a pillar. */
+export type HelpMessageRecord = { id: string; schoolId: string; activityId?: string; pillarNumber?: number; side: "school" | "mentor"; authorName: string; text: string; at: string };
+
 export type EvidenceRequirementRecord = {
   id: string;
   pillarNumber: number | null; // null = whole school
@@ -351,6 +354,10 @@ export type EvidenceItemRecord = {
   url?: string;
   hasStudentMedia: boolean;
   consentConfirmed: boolean;
+  /** When it was last sent for review. */
+  sentAt?: string;
+  /** Someone reported that the link does not open. */
+  linkBrokenAt?: string;
   status: EvidenceStatus;
   reviewNote?: string;
   reviewedByName?: string;
@@ -518,6 +525,7 @@ export type WorkspaceState = {
   tasks: SchoolTaskRecord[];
   activities: ActivityRecord[];
   improvements: ImprovementRecord[];
+  helpMessages: HelpMessageRecord[];
   evidenceRequirements: EvidenceRequirementRecord[];
   evidenceItems: EvidenceItemRecord[];
   labLogs: LabLogRecord[];

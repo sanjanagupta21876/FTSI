@@ -27,7 +27,7 @@ export function SchoolEvidence({ schoolId }: { schoolId: string }) {
         return { requirement, status, item: state.evidenceItems.find((e) => e.schoolId === schoolId && e.requirementId === requirement.id && e.status === status) };
       })
       .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
-    return { pillar, items, ready: items.filter((i) => i.status === "accepted").length, open: items.some((i) => i.status === "missing" || i.status === "returned") };
+    return { pillar, items, ready: items.filter((i) => i.status === "accepted").length, open: items.some((i) => i.status === "missing" || i.status === "returned" || i.item?.linkBrokenAt) };
   });
 
   return (
@@ -51,7 +51,7 @@ export function SchoolEvidence({ schoolId }: { schoolId: string }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusLabel status={status} />
                     {status === "added" && item && can(session.role, "evidence.review") && <EvidenceDecision item={item} />}
-                    {canAdd(r.pillarNumber) && (status === "missing" || status === "returned") && <EvidenceButton schoolId={schoolId} requirementId={r.id} existing={item} />}
+                    {canAdd(r.pillarNumber) && (status === "missing" || status === "returned" || item?.linkBrokenAt) && <EvidenceButton schoolId={schoolId} requirementId={r.id} existing={item} />}
                   </div>
                 </li>
               ))}

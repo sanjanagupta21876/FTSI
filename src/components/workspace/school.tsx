@@ -15,6 +15,7 @@ import { approvedPlan, currentProgress, latestScorecard, liveSnapshot, recommend
 import { SCORECARD_QUESTIONS } from "@/lib/workspace/reference";
 import { QUARTERS, QUARTER_LABELS, isQuarter } from "@/lib/programme-year";
 import { ActionButton, ActionForm, BandLabel, BarList, Facts, Field, Muted, ReasonButton, Section, StatRow, score } from "@/components/shared/kit";
+import { HelpThread } from "./help";
 import { AddAction } from "./school-actions";
 import { ActivityDecision } from "./school-activity";
 import { IndicatorsButton, LabWeekButton } from "./school-forms";
@@ -41,6 +42,7 @@ export function SchoolPillar({ schoolId, number }: P & { number: number }) {
       <StatRow items={[{ label: "Progress", value: score(p.score) }, { label: "Activities accepted", value: `${p.acceptedActivities} of ${p.plannedActivities}`, detail: "Planned to date" }, { label: "Evidence accepted", value: `${p.acceptedEvidence} of ${p.expectedEvidence}`, detail: "Expected by now" }]} />
       {advice && <Section title="Recommended action" action={<AddAction schoolId={schoolId} pillarNumber={number} title={advice.action} />}><p className="text-sm text-ink">{advice.gap}. {advice.action}</p></Section>}
       <Section title="Activities" flush><ActivityList rows={state.activities.filter((a) => a.schoolId === schoolId && a.pillarNumber === number).sort((a, b) => b.plannedOn.localeCompare(a.plannedOn))} hidePillar /></Section>
+      <HelpThread schoolId={schoolId} pillarNumber={number} />
     </div>
   );
 }
@@ -48,7 +50,10 @@ export function SchoolPillar({ schoolId, number }: P & { number: number }) {
 export function SchoolLab({ schoolId }: P) {
   const { state, session, school } = useSchool(schoolId);
   const logs = state.labLogs.filter((l) => l.schoolId === schoolId).sort((a, b) => b.weekStartsOn.localeCompare(a.weekStartsOn));
-  return <div className="space-y-6"><PageHeader title="Lab use" description="Timetabled lab periods that were used, by week." actions={school.status === "active" && can(session.role, "lab.log") && <LabWeekButton schoolId={schoolId} />} /><Section title="Weekly record">{logs.length ? <BarList items={logs.map((l) => ({ label: `Week of ${formatDisplayDate(l.weekStartsOn)}`, value: (l.used / l.timetabled) * 100, note: `${l.used} of ${l.timetabled}` }))} /> : <Muted>No lab weeks recorded.</Muted>}</Section></div>;
+  const sum = (key: "used" | "timetabled") => logs.reduce((n, l) => n + l[key], 0);
+  const percent = Math.round((sum("used") / (sum("timetabled") || 1)) * 100);
+  const target = approvedPlan(state, schoolId)?.targets.find((t) => t.key === "p3_lab_utilisation")?.agreedValue;
+  return <div className="space-y-6"><PageHeader title="Lab use" description="Timetabled lab periods that were used, by week." actions={school.status === "active" && can(session.role, "lab.log") && <LabWeekButton schoolId={schoolId} />} />{logs.length > 0 && <StatRow items={[{ label: "Lab use this year", value: `${percent}%`, detail: `${sum("used")} of ${sum("timetabled")} periods`, tone: target && percent < target ? "danger" : undefined }, { label: "Target", value: target === undefined ? "Not set" : `${target}%`, detail: target === undefined ? "Set in the year plan" : percent >= target ? "Reached so far" : `${target - percent} points to go` }]} />}<Section title="Weekly record">{logs.length ? <BarList items={logs.map((l) => ({ label: `Week of ${formatDisplayDate(l.weekStartsOn)}`, value: (l.used / l.timetabled) * 100, note: `${l.used} of ${l.timetabled}` }))} /> : <Muted>No lab weeks recorded.</Muted>}</Section></div>;
 }
 
 export function SchoolApprovals({ schoolId }: P) {

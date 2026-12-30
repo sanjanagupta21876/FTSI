@@ -238,13 +238,13 @@ export function ActionButton({ onAction, onDone, disabled, ...props }: Omit<Butt
 }
 
 /** Button that asks before it removes something. */
-export function ConfirmButton({ label, title, description, onConfirm }: { label: string; title: string; description?: string; onConfirm: () => Reply }) {
+export function ConfirmButton({ label, title, description, confirmLabel = label, onConfirm }: { label: string; title: string; description?: string; confirmLabel?: string; onConfirm: () => Reply }) {
   return (
     <Modal title={title} description={description} trigger={<Button variant="ghost" size="sm" aria-label={title.replace(/\?$/, "")}>{label}</Button>}>
       {(close) => (
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={close}>Keep it</Button>
-          <ActionButton variant="destructive" onAction={onConfirm} onDone={close}>{label}</ActionButton>
+          <ActionButton variant="destructive" onAction={onConfirm} onDone={close}>{confirmLabel}</ActionButton>
         </div>
       )}
     </Modal>

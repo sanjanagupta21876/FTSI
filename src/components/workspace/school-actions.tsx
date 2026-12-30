@@ -46,8 +46,8 @@ export function OwnerSelect({ schoolId, ...props }: { schoolId: string } & React
 
 export function AddAction({ schoolId, pillarNumber, title = "", source, label = "Add action" }: { schoolId: string; pillarNumber?: number; title?: string; source?: keyof typeof SOURCES; label?: string }) {
   const today = useToday();
-  const { session, run } = useWorkspace();
-  if (!can(session.role, "action.create")) return null;
+  const { state, session, run } = useWorkspace();
+  if (!can(session.role, "action.create") || state.schools.find((s) => s.id === schoolId)?.status !== "active") return null;
   return (
     <Modal title="Add an improvement action" trigger={<Button size="sm" variant="secondary">{label}</Button>}>
       {(close) => (
@@ -144,7 +144,7 @@ export function VisitList({ schoolId }: { schoolId: string }) {
             <>
               <p className="px-5 py-4 text-sm text-ink">{v.observation}</p>
               <Table caption="Pillar notes" head={["Pillar", { label: "Done of planned", right: true }, "Main result", "Help needed"]}>
-                {v.pillarNotes.map((n) => <tr key={n.pillarNumber}><Td className="font-medium text-ink">{PILLARS[n.pillarNumber - 1]?.shortName}</Td><Td right>{n.doneCount} of {n.plannedCount}</Td><Td>{n.mainResult}</Td><Td>{n.helpNeeded || "None"}</Td></tr>)}
+                {v.pillarNotes.map((n) => <tr key={n.pillarNumber}><Td className="font-medium text-ink">{PILLARS[n.pillarNumber - 1]?.shortName}</Td><Td right>{n.doneCount} of {n.plannedCount}</Td><Td>{n.mainResult}</Td><Td>{n.helpNeeded ? <div className="space-y-2"><p>{n.helpNeeded}</p><AddAction schoolId={schoolId} pillarNumber={n.pillarNumber} title={n.helpNeeded} source="visit" label="Make it an action" /></div> : "None"}</Td></tr>)}
               </Table>
             </>
           ) : <Muted>Notes will appear after the visit.</Muted>}

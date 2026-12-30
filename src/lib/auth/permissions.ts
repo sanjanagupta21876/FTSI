@@ -70,6 +70,8 @@ const CAPABILITIES = {
   "report.review": ["mentor"],
   "evidence.add": ["coordinator", "pillar_lead", "teacher"],
   "evidence.review": ["mentor"],
+  "help.write": ["coordinator", "mentor"],
+  "help.view": ["admin", "programme", "ops", "mentor", "principal", "coordinator"],
   "lab.log": ["coordinator", "pillar_lead"],
   "checkin.log": ["mentor"],
   "checkin.view": ["admin", "programme", "ops", "mentor", "principal", "coordinator"],

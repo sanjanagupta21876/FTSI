@@ -322,13 +322,26 @@ export function EvidenceButton({ schoolId, requirementId, existing }: { schoolId
 
 export function LabWeekButton({ schoolId }: { schoolId: string }) {
   const today = useToday();
-  const { run } = useWorkspace();
+  const { state, run } = useWorkspace();
   const thisWeek = weekStart(today);
+  const last = state.labLogs.filter((l) => l.schoolId === schoolId).sort((a, b) => b.weekStartsOn.localeCompare(a.weekStartsOn))[0];
   return (
     <Modal title="Record a lab week" description="Saving a week that already exists updates it." trigger={<Button size="sm">Record week</Button>}>
       {(close) => (
         <ActionForm submitLabel="Save week" onDone={close} onSubmit={(v) => run("saveLabWeek", { schoolId, weekStartsOn: v.text("week"), timetabled: v.number("timetabled"), used: v.number("used") })}>
-          <Field label="Week starting (Monday)"><Input type="date" name="week" max={thisWeek} defaultValue={addPlainDays(thisWeek, -7)} /></Field>
+          <Field label="Week starting (Monday)"><Input type="date" name="week" max={thisWeek} defaultValue={addPlainDays(thisWeek, last?.weekStartsOn === addPlainDays(thisWeek, -7) ? 0 : -7)} /></Field>
+          {last && (
+            <Button
+              type="button" variant="secondary" size="sm"
+              onClick={(e) => {
+                const field = (name: string) => e.currentTarget.form?.elements.namedItem(name);
+                for (const [name, value] of [["timetabled", last.timetabled], ["used", last.used]] as const) {
+                  const el = field(name);
+                  if (el instanceof HTMLInputElement) el.value = String(value);
+                }
+              }}
+            >Copy last week ({last.used} of {last.timetabled})</Button>
+          )}
           <div className="grid grid-cols-2 gap-4"><Field label="Timetabled periods"><Input type="number" name="timetabled" min={1} max={60} /></Field><Field label="Periods used"><Input type="number" name="used" min={0} max={60} /></Field></div>
         </ActionForm>
       )}
