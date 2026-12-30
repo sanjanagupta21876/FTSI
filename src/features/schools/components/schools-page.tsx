@@ -11,6 +11,7 @@ import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { Table, Td } from "@/components/ui/table";
 import type { Reply } from "@/lib/outcome";
+import { newId } from "@/lib/utils";
 import type { SchoolInput, SchoolRow } from "../types";
 import { SchoolFields, readSchoolFields } from "./school-fields";
 
@@ -20,7 +21,7 @@ function RegisterSchool({ createSchool }: { createSchool: CreateSchool }) {
   // The same id is sent if the form is submitted again, so a school is never registered twice.
   const [id, setId] = React.useState("");
   return (
-    <Modal title="Register a school" description="The school starts in onboarding with a setup checklist." trigger={<Button size="sm" onClick={() => setId(crypto.randomUUID())}>Register school</Button>}>
+    <Modal title="Register a school" description="The school starts in onboarding with a setup checklist." trigger={<Button size="sm" onClick={() => setId(newId())}>Register school</Button>}>
       {(close) => (
         <ActionForm submitLabel="Register school" onDone={close} onSubmit={(v) => createSchool({ ...readSchoolFields(v), id, udiseCode: v.text("udiseCode") })}>
           <SchoolFields />

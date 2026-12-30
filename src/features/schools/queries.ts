@@ -64,6 +64,7 @@ export async function listSchools(): Promise<SchoolRow[]> {
 /** Plain wording for the change log. */
 const CHANGES: Record<string, string> = {
   "school.created": "School registered.",
+  "registration.approved": "Registration approved.",
   "school.updated": "School details updated.",
   "school.activated": "School activated.",
   "school.paused": "School paused.",

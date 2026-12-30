@@ -10,6 +10,7 @@ import type {
 import type { AppRole, InternalRole, SchoolRole } from "@/lib/constants/roles";
 import type { CalculatedMetric } from "@/features/scorecards/calculations";
 import type { PillarProgress } from "@/features/scorecards/pillar-progress";
+import type { Registration } from "@/features/registrations/types";
 import type { Quarter } from "@/lib/programme-year";
 
 /** The persona currently being demonstrated. */
@@ -404,6 +405,8 @@ export type DemoSetting = {
   updatedAt: string;
 };
 
+export type DemoRegistration = Registration;
+
 export type DemoState = {
   /** Increments for every generated id. */
   sequence: number;
@@ -412,6 +415,7 @@ export type DemoState = {
   schools: DemoSchool[];
   mentorAssignments: DemoMentorAssignment[];
   invitations: DemoInvitation[];
+  registrations: DemoRegistration[];
   auditQuestions: DemoAuditQuestion[];
   pillarLevelDescriptions: Array<{
     pillarNumber: number;

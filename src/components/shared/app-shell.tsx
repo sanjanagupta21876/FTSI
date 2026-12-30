@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
   FlaskConical,
   History,
+  Inbox,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -41,6 +42,7 @@ import { signOutAction } from "@/features/auth/actions";
 export type NavIconKey =
   | "dashboard"
   | "schools"
+  | "registrations"
   | "mentors"
   | "users"
   | "scorecards"
@@ -64,6 +66,7 @@ export type NavIconKey =
 const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
   schools: Building2,
+  registrations: Inbox,
   mentors: UserCheck,
   users: Users,
   scorecards: Award,

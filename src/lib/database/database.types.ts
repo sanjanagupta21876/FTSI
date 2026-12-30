@@ -76,6 +76,7 @@ export interface Database {
             | "pillar_lead"
             | "teacher";
           token_hash: string;
+          sent_at: string | null;
           expires_at: string;
           accepted_at: string | null;
           revoked_at: string | null;
@@ -517,6 +518,36 @@ export interface Database {
           calculated_at: string;
         }
       >;
+      registration_requests: TableDef<{
+        id: string;
+        reference: string;
+        status: "new" | "contacted" | "approved" | "declined";
+        school_name: string;
+        board: string;
+        city: string;
+        state: string;
+        udise_code: string | null;
+        lowest_class: number;
+        highest_class: number;
+        student_count: number;
+        teacher_count: number;
+        principal_name: string;
+        principal_email: string;
+        coordinator_name: string;
+        coordinator_email: string;
+        coordinator_phone: string;
+        principal_agrees: boolean;
+        audit_date_1: string;
+        audit_date_2: string;
+        note: string | null;
+        office_notes: Array<{ at: string; by: string; text: string }>;
+        decline_reason: string | null;
+        decided_by: string | null;
+        decided_at: string | null;
+        school_id: string | null;
+        created_at: string;
+        updated_at: string;
+      }>;
       notifications: TableDef<
         AuditCols & {
           user_id: string;
@@ -570,6 +601,11 @@ export interface Database {
       rpc_decide_mentor: { Args: { p_id: string; p_approve: boolean }; Returns: Database["public"]["Tables"]["mentor_assignments"]["Row"] };
       rpc_update_my_profile: { Args: { p_full_name: string; p_phone: string | null; p_digest_enabled: boolean }; Returns: Database["public"]["Tables"]["profiles"]["Row"] };
       rpc_mark_notification_read: { Args: { p_notification_id: string }; Returns: Database["public"]["Tables"]["notifications"]["Row"] };
+      rpc_submit_registration: { Args: { p_id: string; p_details: Json }; Returns: string };
+      rpc_public_video_url: { Args: Record<string, never>; Returns: string | null };
+      rpc_add_registration_note: { Args: { p_id: string; p_text: string }; Returns: undefined };
+      rpc_set_registration_status: { Args: { p_id: string; p_status: string; p_reason?: string }; Returns: undefined };
+      rpc_approve_registration: { Args: { p_id: string; p_is_different_school: boolean }; Returns: string };
       rpc_get_shared_settings: { Args: Record<string, never>; Returns: Json };
     };
     Enums: Record<string, never>;

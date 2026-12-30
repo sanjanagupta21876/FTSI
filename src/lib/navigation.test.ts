@@ -43,7 +43,7 @@ describe("phone bar", () => {
 describe("office menu", () => {
   it.each(["admin", "programme", "ops"] as const)("shows %s only allowed sections", (role) => {
     const items = getInternalNavItems([role]);
-    const sections = ["overview", "schools", "mentors", "scorecards", "users", "audit-log", "settings"] as const;
+    const sections = ["overview", "schools", "registrations", "mentors", "scorecards", "users", "audit-log", "settings"] as const;
     expect(hrefs(items)).toEqual(sections.filter((s) => canOpenAdminSection([role], s)).map((s) => (s === "overview" ? "/admin" : `/admin/${s}`)));
   });
   it("sends FTSI staff back to their school list", () => {

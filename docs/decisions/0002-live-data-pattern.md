@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-30
-- **First modules**: Schools, Mentor assignment, Team and classes
+- **First modules**: Schools, Mentor assignment, Team and classes, Registrations
 
 ## Pattern
 Each module lives in `src/features/<module>/`:
@@ -27,6 +27,11 @@ Each module lives in `src/features/<module>/`:
 - A school has one mentor on any day. A change can be approved for a later date.
 - `rpc_get_shared_settings()` returns only the settings named in it. The `settings` table stays with Admin.
 - When a rule changes, change the engine, the function and `supabase/tests/rls_isolation_test.sql` together.
+
+## Open to visitors
+- Only `rpc_submit_registration` and `rpc_public_video_url` can be called without signing in. The first validates, limits repeats and returns a reference. Nobody outside Admin and Operations can read `registration_requests`.
+- The home page shows a video link when the `settings` table has `public_site` with `{"demo_video_url": "https://..."}`.
+- Approving a registration prepares two invitations. They cannot be used until `sent_at` is set by the invitation work.
 
 ## Adding a module
 1. Write the migration and its tests, then run `npx supabase db reset` and `npx supabase test db`.

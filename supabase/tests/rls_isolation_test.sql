@@ -11,7 +11,7 @@ select plan(76);
 -- ----------------------------------------------------------------- structure
 select is(
   (select count(*)::int from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'),
-  45, 'public schema contains all 45 Release 1 tables');
+  46, 'public schema contains the 45 Release 1 tables and registration_requests');
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public' and rowsecurity = false),
   0, 'every public table has Row Level Security enabled');
@@ -27,8 +27,9 @@ select is(
   (select count(*)::int from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v') and has_table_privilege('anon', oid, 'SELECT')),
   0, 'a visitor who is not signed in can read no table or view');
 select is(
-  (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'rpc\_%' and has_function_privilege('anon', oid, 'EXECUTE')),
-  0, 'a visitor who is not signed in can call no workflow function');
+  (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'rpc\_%' and has_function_privilege('anon', oid, 'EXECUTE')
+     and proname not in ('rpc_submit_registration', 'rpc_public_video_url')),
+  0, 'a visitor who is not signed in can call only the registration form and the video link');
 select is(
   (select count(*)::int from pg_proc where pronamespace = 'app'::regnamespace
    and proname in ('write_audit_log', 'write_session', 'notify', 'notify_internal', 'notify_school_role', 'sync_onboarding', 'recount_students', 'require_team_editor', 'require_staff', 'current_session')

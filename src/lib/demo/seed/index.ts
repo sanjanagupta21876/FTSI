@@ -4,6 +4,7 @@ import type { Quarter } from "@/lib/programme-year";
 import { liveSnapshot } from "../selectors";
 import { ACTIVITIES, BLOCKED_DATES } from "./activities";
 import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "./reference";
+import { REGISTRATIONS } from "./registrations";
 import { SCHOOLS, USERS } from "./schools";
 
 const MEERA = "Dr. Meera Iyer";
@@ -119,6 +120,7 @@ export function createInitialDemoState(): DemoState {
       { id: "ma-4", schoolId: "sch-lakeside", mentorId: "u-mentor-1", startsOn: "2026-12-01", endsOn: "2027-03-31", status: "active", approvedBy: "Rajeshwari Nair" },
       { id: "ma-5", schoolId: "sch-deccan", mentorId: "u-mentor-2", startsOn: "2026-12-28", endsOn: "2027-03-31", status: "proposed", handoverNote: "Proposed for the Hyderabad region." },
     ],
+    registrations: structuredClone(REGISTRATIONS),
     invitations: [
       { id: "inv-1", email: "priya.menon@deccan.example", fullName: "Priya Menon", role: "coordinator", schoolId: "sch-deccan", expiresAt: "2027-01-03", status: "pending", createdAt: "2026-12-27" },
       { id: "inv-2", email: "gopal.das@northstar.example", fullName: "Gopal Das", role: "pillar_lead", schoolId: "sch-northstar", expiresAt: "2027-01-01", status: "pending", createdAt: "2026-12-25" },

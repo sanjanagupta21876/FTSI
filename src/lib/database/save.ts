@@ -32,14 +32,17 @@ export async function save<S extends z.ZodType>(
   if (!step.allow(session, parsed.data)) return fail("FORBIDDEN", "Your role cannot do this.");
 
   const { error } = await step.call(db, parsed.data);
-  if (error) {
-    const failure = mapPgError(error);
-    if (failure.code !== "UNEXPECTED") return failure;
-    const reference = logServerError("save", error.message);
-    return { ...failure, reference, message: `Something went wrong, so this was not saved. Please try again. If it happens again, quote ${reference}.` };
-  }
+  if (error) return saveFailed(error);
   step.refresh(parsed.data).forEach((path) => revalidatePath(path));
   return saved(step.done(parsed.data));
+}
+
+/** Plain wording for a refused save. Unexpected errors are logged under a reference the person can quote. */
+export function saveFailed(error: { code?: string; message: string }): SaveResult {
+  const failure = mapPgError(error);
+  if (failure.code !== "UNEXPECTED") return failure;
+  const reference = logServerError("save", error.message);
+  return { ...failure, reference, message: `Something went wrong, so this was not saved. Please try again. If it happens again, quote ${reference}.` };
 }
 
 /** Read helper: a failed read must show the error page, never an empty list. */

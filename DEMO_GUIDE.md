@@ -44,6 +44,14 @@ The 13-step tour is at `/demo`. To show one piece of work from start to finish (
 5. Coordinator Arjun Malhotra: **Scorecards**, then open Q3. Cyber-safety awareness is now 100%. Prepare the scorecard.
 6. Principal and mentor each sign it. Programme Director Rajeshwari Nair releases it.
 
+To show a new school joining:
+
+1. Open `/` and choose **Register your school**. Fill in the four steps and send it. Note the reference number.
+2. Operations Vikram Deshmukh: **Registrations**, then open the school. Mark it contacted and approve it.
+3. The school is now in **Schools** as onboarding.
+
+The sample Lakeside registration shows the warning for a school that may already exist.
+
 The demo date is fixed at 28 December 2026 so due dates always match the sample data. A new activity planned for a later date cannot be reported in the demo.
 
 ## Limits
