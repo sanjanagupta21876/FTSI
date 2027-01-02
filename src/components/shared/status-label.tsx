@@ -6,6 +6,7 @@ const STATUS_MAP: Record<
 > = {
   new: { label: "New", variant: "attention" },
   contacted: { label: "Contacted", variant: "primary" },
+  clarification: { label: "Question sent", variant: "attention" },
   declined: { label: "Declined", variant: "neutral" },
 
   prospect: { label: "Prospect", variant: "neutral" },

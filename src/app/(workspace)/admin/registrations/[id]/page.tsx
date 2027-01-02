@@ -1,6 +1,6 @@
 import { AdminRegistration } from "@/components/demo/registrations";
 import { NoPermissionState } from "@/components/shared/states";
-import { addRegistrationNoteAction, approveRegistrationAction, declineRegistrationAction, markRegistrationContactedAction } from "@/features/registrations/actions";
+import { addRegistrationNoteAction, askRegistrationAction, approveRegistrationAction, declineRegistrationAction, markRegistrationContactedAction } from "@/features/registrations/actions";
 import { RegistrationPage } from "@/features/registrations/components/registration-page";
 import { getRegistration } from "@/features/registrations/queries";
 import { requireInternalRole } from "@/lib/auth/guards";
@@ -17,7 +17,7 @@ export default async function AdminRegistrationPage({ params }: { params: Promis
   return (
     <RegistrationPage
       {...found}
-      actions={{ addNote: addRegistrationNoteAction, markContacted: markRegistrationContactedAction, decline: declineRegistrationAction, approve: approveRegistrationAction }}
+      actions={{ addNote: addRegistrationNoteAction, markContacted: markRegistrationContactedAction, decline: declineRegistrationAction, approve: approveRegistrationAction, ask: askRegistrationAction }}
     />
   );
 }

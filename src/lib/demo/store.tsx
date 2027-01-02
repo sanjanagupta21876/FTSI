@@ -1,9 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { RegistrationSubmission } from "@/features/registrations/types";
+import type { LookupReply, RegistrationLookup, RegistrationSubmission } from "@/features/registrations/types";
 import { createInitialDemoState } from "./seed";
-import { execute, submitRegistration, type CommandInput, type CommandName, type Outcome } from "./engine";
+import { answerRegistration, checkRegistration, execute, submitRegistration, type CommandInput, type CommandName, type Outcome } from "./engine";
 import { isSessionValid, sessionUser } from "@/lib/workspace/selectors";
 import type { ActingAs, WorkspaceState, UserRecord } from "@/lib/workspace/types";
 
@@ -11,7 +11,7 @@ import type { ActingAs, WorkspaceState, UserRecord } from "@/lib/workspace/types
  * Demo Mode data lives only in this browser. Nothing here imports Supabase or calls a server, so
  * demonstration records cannot reach a real programme database.
  */
-export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v6";
+export const DEMO_STORAGE_KEY = "ftsi_os_demo_state_v7";
 
 const INITIAL = createInitialDemoState();
 let current: WorkspaceState = INITIAL;
@@ -76,6 +76,13 @@ function register(input: RegistrationSubmission): Outcome {
   return outcome;
 }
 
+const check = (input: RegistrationLookup): LookupReply => checkRegistration(current, input);
+function answer(input: RegistrationLookup & { answer: string }): Outcome {
+  const { state, outcome } = answerRegistration(current, input);
+  if (outcome.ok) commit(state);
+  return outcome;
+}
+
 function enter(session: ActingAs): boolean {
   if (!isSessionValid(current, session)) return false;
   commit({ ...current, session });
@@ -90,6 +97,8 @@ export type DemoStore = {
   user: UserRecord | undefined;
   run: typeof run;
   register: typeof register;
+  checkRegistration: typeof check;
+  answerRegistration: typeof answer;
   enter: typeof enter;
   signOut: () => void;
   reset: () => void;
@@ -108,5 +117,5 @@ export function useDemo(): DemoStore {
   const state = useSyncExternalStore(subscribe, () => current, () => INITIAL);
   const isReady = useSyncExternalStore(noSubscribe, () => true, () => false);
   const session = isReady && isSessionValid(state, state.session) ? state.session : null;
-  return { state, isReady, session, user: sessionUser(state, session), run, register, enter, signOut, reset };
+  return { state, isReady, session, user: sessionUser(state, session), run, register, checkRegistration: check, answerRegistration: answer, enter, signOut, reset };
 }

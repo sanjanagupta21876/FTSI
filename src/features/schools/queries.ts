@@ -3,6 +3,7 @@ import { sessionCan } from "@/lib/auth/guards";
 import type { SessionContext } from "@/lib/auth/session";
 import { rows } from "@/lib/database/save";
 import { createServerSupabaseClient } from "@/lib/database/server";
+import { profileOf } from "@/features/registrations/queries";
 import { todayInIndia } from "@/lib/dates";
 import { stageName } from "./stages";
 import type { SchoolDetail, SchoolPermissions, SchoolRow } from "./types";
@@ -65,6 +66,19 @@ export async function listSchools(): Promise<SchoolRow[]> {
 const CHANGES: Record<string, string> = {
   "school.created": "School registered.",
   "registration.approved": "Registration approved.",
+  "mou.prepared": "MOU draft prepared.",
+  "mou.updated": "MOU draft updated.",
+  "mou.sent": "MOU sent to the Principal.",
+  "mou.agreed": "The Principal agreed to the MOU.",
+  "mou.change_requested": "The Principal asked for a change to the MOU.",
+  "mou.school_copy_added": "The school added its signed MOU copy.",
+  "mou.signed": "MOU signed by both sides.",
+  "mou.cancelled": "MOU cancelled.",
+  "induction.finished": "A team member finished the induction.",
+  "orientation.planned": "Live session planned.",
+  "orientation.updated": "Live session changed.",
+  "orientation.cancelled": "Live session cancelled.",
+  "orientation.recorded": "Live session attendance recorded.",
   "school.updated": "School details updated.",
   "school.activated": "School activated.",
   "school.paused": "School paused.",
@@ -112,6 +126,7 @@ export async function getSchool(id: string, session: SessionContext): Promise<Sc
     code: school.udise_code ?? "", status: school.status, registeredOn: school.registered_on,
     teacherCount: current?.teacher_count ?? 0, studentCount: current?.student_count ?? 0,
     session: current ? { label: current.label, startsOn: current.starts_on, endsOn: current.ends_on } : null,
+    profile: profileOf(school.profile),
     setup: setup
       .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
       .map((i) => ({

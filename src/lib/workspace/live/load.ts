@@ -1,5 +1,5 @@
 import "server-only";
-import { listRegistrations } from "@/features/registrations/queries";
+import { listRegistrations, profileOf } from "@/features/registrations/queries";
 import { PROPOSED_WEIGHTS, type ProgressWeights } from "@/features/scorecards/pillar-progress";
 import type { SessionContext } from "@/lib/auth/session";
 import type { SchoolStatus } from "@/lib/constants/pillars";
@@ -145,7 +145,7 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       const session = current.get(s.id);
       return {
         id: s.id, name: s.name, board: s.board, city: s.city, state: s.state, udiseCode: s.udise_code ?? "",
-        status: viewing ? "closed" : (s.status as SchoolStatus), registeredOn: s.registered_on, launchOn: plain(s.launch_on),
+        status: viewing ? "closed" : (s.status as SchoolStatus), registeredOn: s.registered_on, launchOn: plain(s.launch_on), profile: plain(profileOf(s.profile)),
         sessionLabel: session?.label ?? "", sessionStartsOn: session?.starts_on ?? today, sessionEndsOn: session?.ends_on ?? today,
         teacherCount: session?.teacher_count ?? 0,
         nextGoals: session?.next_goals ?? [], carriedGoals: (session?.previous_id && goalsOf.get(session.previous_id)) || [],

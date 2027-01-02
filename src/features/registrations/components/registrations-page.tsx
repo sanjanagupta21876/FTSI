@@ -16,7 +16,7 @@ export function RegistrationsPage({ requests }: { requests: Registration[] }) {
   const [query, setQuery] = React.useState("");
   const shown = requests.filter(
     (r) =>
-      (status === "all" || r.status === status || (status === "open" && (r.status === "new" || r.status === "contacted"))) &&
+      (status === "all" || r.status === status || (status === "open" && r.status !== "approved" && r.status !== "declined")) &&
       `${r.schoolName} ${r.city} ${r.state} ${r.reference}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
@@ -25,7 +25,7 @@ export function RegistrationsPage({ requests }: { requests: Registration[] }) {
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input aria-label="Search registrations" placeholder="Search by school, city or reference" value={query} onChange={(e) => setQuery(e.target.value)} className="sm:max-w-sm" />
         <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="sm:max-w-44">
-          <option value="open">Waiting</option><option value="new">New</option><option value="contacted">Contacted</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="all">All</option>
+          <option value="open">Waiting</option><option value="new">New</option><option value="contacted">Contacted</option><option value="clarification">Question sent</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="all">All</option>
         </Select>
       </div>
       <Section title={`${shown.length} ${shown.length === 1 ? "registration" : "registrations"}`} flush>

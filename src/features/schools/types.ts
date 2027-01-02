@@ -2,6 +2,7 @@ import type { ClassSection, TeamActions } from "@/features/team/types";
 import type { MentorActions, Person } from "@/features/mentors/types";
 import type { SchoolStatus } from "@/lib/constants/pillars";
 import type { SchoolRole } from "@/lib/constants/roles";
+import type { SchoolProfile } from "@/features/registrations/types";
 import type { Reply } from "@/lib/outcome";
 
 /** Setup items a person ticks. The system completes the others when their record exists. */
@@ -41,6 +42,8 @@ export type SchoolDetail = {
   teacherCount: number;
   studentCount: number;
   session: { label: string; startsOn: string; endsOn: string } | null;
+  /** What the school wrote when it registered. Null when it never used the form. */
+  profile: SchoolProfile | null;
   setup: SetupItem[];
   classes: ClassSection[];
   mentor: Person | null;

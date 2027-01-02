@@ -1,6 +1,6 @@
 import { findDuplicates } from "@/features/registrations/duplicates";
-import { TRAP_MESSAGE, registrationSchema } from "@/features/registrations/schema";
-import { referenceOf, type RegistrationSubmission } from "@/features/registrations/types";
+import { TRAP_MESSAGE, answerSchema, lookupSchema, registrationSchema } from "@/features/registrations/schema";
+import { NOT_FOUND_MESSAGE, referenceOf, type LookupReply, type RegistrationEvent, type RegistrationLookup, type RegistrationSubmission } from "@/features/registrations/types";
 import { MANUAL_ONBOARDING } from "@/features/schools/types";
 import { MEETING_DAYS } from "@/features/team/types";
 import { can, invitableRoles, type Capability } from "@/lib/auth/permissions";
@@ -324,7 +324,7 @@ export function submitRegistration(state: WorkspaceState, input: RegistrationSub
     return refuse("This email address has already sent three registrations today. FTSI will contact you about them.");
   const row: RegistrationRecord = {
     ...parsed.data, id: input.id, reference: referenceOf(input.id), status: "new", sentAt: demoNow(),
-    notes: [], declineReason: null, decidedBy: null, decidedAt: null, schoolId: null,
+    notes: [], history: [], declineReason: null, decidedBy: null, decidedAt: null, schoolId: null,
   };
   const office = state.users.filter((u) => u.internalRoles.some((r) => r === "admin" || r === "ops"));
   const notices = office.map((u) => ({
@@ -338,6 +338,46 @@ export function submitRegistration(state: WorkspaceState, input: RegistrationSub
  * Every write in Demo Mode goes through one of these commands. Each checks the role, the school
  * scope and the record's status before it changes anything, and returns what actually happened.
  */
+const findRegistration = (state: WorkspaceState, { reference, email }: RegistrationLookup) =>
+  state.registrations.find((r) => r.reference === reference && [r.principalEmail, r.coordinatorEmail].includes(email));
+
+/** The public status page. Like the database function, it says the same whichever part is wrong. */
+export function checkRegistration(state: WorkspaceState, input: RegistrationLookup): LookupReply {
+  const parsed = lookupSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? NOT_FOUND_MESSAGE };
+  const r = findRegistration(state, parsed.data);
+  if (!r) return { ok: false, message: NOT_FOUND_MESSAGE };
+  return {
+    ok: true,
+    view: {
+      reference: r.reference, schoolName: r.schoolName, status: r.status, sentAt: r.sentAt,
+      question: r.status === "clarification" ? r.history.findLast((h) => h.kind === "question")?.text ?? null : null,
+      isInvited: state.invitations.some((i) => i.schoolId === r.schoolId && ["principal", "coordinator"].includes(i.role) && i.status !== "prepared"),
+    },
+  };
+}
+
+export function answerRegistration(state: WorkspaceState, input: RegistrationLookup & { answer: string }): { state: WorkspaceState; outcome: Outcome } {
+  const refuse = (message: string) => ({ state, outcome: { ok: false, message } });
+  const parsed = answerSchema.safeParse(input);
+  if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? "Please check your answer.");
+  const row = findRegistration(state, parsed.data);
+  if (!row) return refuse(NOT_FOUND_MESSAGE);
+  if (row.status !== "clarification") return refuse("This question has already been answered.");
+  const at = demoNow();
+  const notices = state.users.filter((u) => u.internalRoles.some((r) => r === "admin" || r === "ops")).map((u) => ({
+    id: `nt-${row.id}-${row.history.length}-${u.id}`, userId: u.id, title: `${row.schoolName} answered your question`, event: "registration_answered",
+    path: `/admin/registrations/${row.id}`, priority: "normal" as const, readAt: null, createdAt: at,
+  }));
+  const answered: RegistrationRecord = { ...row, status: "contacted", history: [...row.history, { at, by: null, kind: "answer", text: parsed.data.answer }] };
+  return {
+    state: { ...state, registrations: state.registrations.map((r) => (r.id === row.id ? answered : r)), notifications: [...notices, ...state.notifications] },
+    outcome: { ok: true, message: "Thank you. Your answer is sent." },
+  };
+}
+
+const addEvent = (ctx: Context, row: RegistrationRecord, kind: RegistrationEvent["kind"], words: string | null = null) => void row.history.push({ at: ctx.now, by: ctx.actor, kind, text: words });
+
 export const commands = {
   /* ------------------------------------------------ schools and setup */
 
@@ -359,19 +399,30 @@ export const commands = {
 
   markRegistrationContacted(ctx: Context, input: { id: string }) {
     const row = registration(ctx, input.id, true);
+    if (row.status === "contacted") return "Marked as contacted.";
     row.status = "contacted";
+    addEvent(ctx, row, "contacted");
     ctx.log(null, "registration.contacted", "registration_requests", `${row.schoolName} contacted.`);
     return "Marked as contacted.";
+  },
+
+  askRegistration(ctx: Context, input: { id: string; question: string }) {
+    const row = registration(ctx, input.id, true);
+    addEvent(ctx, row, "question", text(input.question, "Question", 5, 600));
+    row.status = "clarification";
+    ctx.log(null, "registration.clarification", "registration_requests", `Question sent to ${row.schoolName}.`);
+    return `Question saved. The school answers it under Check your registration, with its reference ${row.reference}.`;
   },
 
   declineRegistration(ctx: Context, input: { id: string; reason: string }) {
     const row = registration(ctx, input.id, true);
     Object.assign(row, { declineReason: text(input.reason, "Reason", 5, 300), status: "declined", decidedBy: ctx.actor, decidedAt: DEMO_TODAY });
+    addEvent(ctx, row, "declined");
     ctx.log(null, "registration.declined", "registration_requests", `Registration of ${row.schoolName} declined.`);
     return "Registration declined.";
   },
 
-  approveRegistration(ctx: Context, input: { id: string; isDifferentSchool: boolean }) {
+  approveRegistration(ctx: Context, input: { id: string; isDifferentSchool: boolean; sendInvitations: boolean }) {
     const row = registration(ctx, input.id);
     if (row.status === "approved") return "This registration is already approved.";
     if (row.status === "declined") fail("This registration was declined.");
@@ -380,11 +431,13 @@ export const commands = {
     if (matches.some((m) => m.reason === "code")) fail("A school with this UDISE code is already registered.");
     if (matches.length && !input.isDifferentSchool) fail("A school with this name and city already exists. Confirm that this is a different school.");
     const { id } = addSchool(ctx, { name: row.schoolName, board: row.board, city: row.city, state: row.state, udiseCode: row.udiseCode, teacherCount: row.teacherCount });
+    if (row.profile) find(ctx.state.schools, id, "School").profile = structuredClone(row.profile);
     for (const [role, fullName, email] of [["coordinator", row.coordinatorName, row.coordinatorEmail], ["principal", row.principalName, row.principalEmail]] as const)
-      ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role, schoolId: id, expiresAt: addPlainDays(DEMO_TODAY, 7), status: "prepared", createdAt: DEMO_TODAY });
+      ctx.state.invitations.unshift({ id: ctx.id("inv"), email, fullName, role, schoolId: id, expiresAt: addPlainDays(DEMO_TODAY, 7), status: input.sendInvitations ? "pending" : "prepared", createdAt: DEMO_TODAY });
+    addEvent(ctx, row, "approved");
     Object.assign(row, { status: "approved", schoolId: id, decidedBy: ctx.actor, decidedAt: DEMO_TODAY });
     ctx.log(id, "registration.approved", "registration_requests", `Registration ${row.reference} approved.`);
-    return "Registration approved. The school is now in onboarding.";
+    return `Registration approved. ${input.sendInvitations ? "The Principal and the Coordinator are invited." : "The school is now in onboarding."}`;
   },
 
   updateSchool(ctx: Context, input: { schoolId: string; name: string; board: string; city: string; state: string; teacherCount: number }) {

@@ -111,6 +111,7 @@ export interface Database {
           registered_on: string;
           launch_on: string | null;
           activated_on: string | null;
+          profile: Record<string, Json>;
         }
       >;
       academic_sessions: TableDef<
@@ -621,7 +622,7 @@ export interface Database {
       registration_requests: TableDef<{
         id: string;
         reference: string;
-        status: "new" | "contacted" | "approved" | "declined";
+        status: "new" | "contacted" | "clarification" | "approved" | "declined";
         school_name: string;
         board: string;
         city: string;
@@ -641,6 +642,8 @@ export interface Database {
         audit_date_2: string;
         note: string | null;
         office_notes: Array<{ at: string; by: string; text: string }>;
+        profile: Record<string, Json>;
+        history: Array<{ at: string; by: string | null; kind: "contacted" | "question" | "answer" | "approved" | "declined"; text: string | null }>;
         decline_reason: string | null;
         decided_by: string | null;
         decided_at: string | null;
@@ -710,6 +713,8 @@ export interface Database {
       rpc_run_daily: { Args: Record<string, never>; Returns: Json };
       rpc_claim_digests: { Args: { p_limit: number }; Returns: Array<{ user_id: string; email: string; full_name: string; ids: string[]; items: Array<{ title: string; path: string }> }> };
       rpc_release_digest: { Args: { p_ids: string[] }; Returns: undefined };
+      rpc_registration_status: { Args: { p_reference: string; p_email: string }; Returns: Json };
+      rpc_answer_registration: { Args: { p_reference: string; p_email: string; p_text: string }; Returns: undefined };
       rpc_run: { Args: { p_name: string; p: Json }; Returns: string };
       rpc_create_invitation: { Args: { p_role: string; p_school_id: string | null; p_email: string; p_full_name: string; p_token_hash: string }; Returns: string };
       rpc_resend_invitation: { Args: { p_id: string; p_token_hash: string }; Returns: undefined };

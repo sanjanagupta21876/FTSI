@@ -14,6 +14,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { ProposeMentor } from "@/features/mentors/components/propose-mentor";
 import type { Person } from "@/features/mentors/types";
 import { ClassSections } from "@/features/team/components/class-sections";
+import { ProfileFacilities, ProfileSchool, ProfileSurvey, ProfileWishes, SURVEY_NOTE } from "@/features/registrations/components/profile-facts";
 import { PILLARS } from "@/lib/constants/pillars";
 import { ROLE_META } from "@/lib/constants/roles";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/dates";
@@ -124,6 +125,18 @@ export function SchoolPage({ school, may, mentors, today, actions }: { school: S
               </div>
             ),
           },
+          ...(school.profile ? [{
+            value: "registration",
+            label: "Registration",
+            content: (
+              <div className="grid items-start gap-6 lg:grid-cols-2">
+                <Section title="What the school wants"><ProfileWishes profile={school.profile} /></Section>
+                <Section title="Short survey" description={SURVEY_NOTE}><ProfileSurvey profile={school.profile} /></Section>
+                <Section title="School"><ProfileSchool profile={school.profile} /></Section>
+                <Section title="Facilities"><ProfileFacilities profile={school.profile} /></Section>
+              </div>
+            ),
+          }] : []),
           {
             value: "team",
             label: "Mentor and team",

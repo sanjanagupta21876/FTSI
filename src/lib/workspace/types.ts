@@ -10,7 +10,7 @@ import type {
 import type { AppRole, InternalRole, SchoolRole } from "@/lib/constants/roles";
 import type { CalculatedMetric, ScorecardAreaKey } from "@/features/scorecards/calculations";
 import type { PillarProgress, ProgressWeights } from "@/features/scorecards/pillar-progress";
-import type { Registration } from "@/features/registrations/types";
+import type { Registration, SchoolProfile } from "@/features/registrations/types";
 import type { Quarter } from "@/lib/programme-year";
 
 /** Who is acting, and in which role. */
@@ -98,6 +98,8 @@ export type SchoolRecord = {
   carriedGoals?: string[];
   /** A new session was started and nobody has checked its classes and staff yet. */
   needsYearCheck?: boolean;
+  /** What the school said about itself when it registered. */
+  profile?: SchoolProfile;
   /** Every session of this school, newest first. */
   years?: Array<{ id: string; label: string; isOpen: boolean }>;
   /** Set while someone reads a closed session. Nothing can be saved then. */

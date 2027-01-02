@@ -1,5 +1,6 @@
 import type { ClassSectionRecord, SchoolRecord, UserRecord } from "@/lib/workspace/types";
 import type { SchoolRole } from "@/lib/constants/roles";
+import { DECCAN_PROFILE, LAKESIDE_PROFILE } from "./registrations";
 import { ONBOARDING_ITEMS } from "@/lib/workspace/reference";
 
 /** Fictional people and schools. Every address uses the reserved .example domain. */
@@ -188,6 +189,7 @@ export const SCHOOLS: SchoolRecord[] = [
     city: "Kochi",
     state: "Kerala",
     udiseCode: "DEMO-LMS-04",
+    profile: LAKESIDE_PROFILE,
     status: "active",
     registeredOn: "2026-11-16",
     teacherCount: 22,
@@ -202,6 +204,7 @@ export const SCHOOLS: SchoolRecord[] = [
     city: "Hyderabad",
     state: "Telangana",
     udiseCode: "DEMO-DVA-05",
+    profile: DECCAN_PROFILE,
     status: "onboarding",
     registeredOn: "2026-12-07",
     teacherCount: 28,

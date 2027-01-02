@@ -70,6 +70,7 @@ export function AdminSchoolDetail({ schoolId }: { schoolId: string }) {
         id: s.id, name: s.name, board: s.board, city: s.city, state: s.state, code: s.udiseCode, status: s.status,
         registeredOn: s.registeredOn, teacherCount: s.teacherCount, studentCount: s.studentCount,
         session: { label: s.sessionLabel, startsOn: s.sessionStartsOn, endsOn: s.sessionEndsOn },
+        profile: s.profile ?? null,
         setup: s.onboardingItems.map((i) => ({ id: i.id, key: i.key, label: i.label, isMandatory: i.isMandatory, isDone: i.status === "completed", doneBy: i.completedBy ?? null, doneOn: i.completedAt ?? null })),
         classes: s.classSections.map((c) => ({ id: c.id, grade: c.grade, section: c.section, girls: c.girlsCount, boys: c.boysCount })),
         mentor: mentorId ? { id: mentorId, name: userName(state, mentorId) ?? "Mentor" } : null,
