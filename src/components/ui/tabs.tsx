@@ -5,9 +5,9 @@ import * as Primitive from "@radix-ui/react-tabs";
 
 export type TabItem = { value: string; label: string; count?: number; content: React.ReactNode };
 
-export function Tabs({ items, label }: { items: TabItem[]; label: string }) {
+export function Tabs({ items, label, initial }: { items: TabItem[]; label: string; /** The tab to open first. */ initial?: string }) {
   return (
-    <Primitive.Root defaultValue={items[0]?.value}>
+    <Primitive.Root defaultValue={items.find((i) => i.value === initial)?.value ?? items[0]?.value}>
       <Primitive.List aria-label={label} className="mb-5 flex gap-0.5 sm:gap-1 overflow-x-auto border-b border-border">
         {items.map((t) => (
           <Primitive.Trigger

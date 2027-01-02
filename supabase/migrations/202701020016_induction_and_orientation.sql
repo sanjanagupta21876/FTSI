@@ -177,6 +177,9 @@ begin
   if cardinality(v_audience) = 0 then
     perform app.block('Choose who the session is for.');
   end if;
+  if coalesce((p ->> 'minutes')::numeric, 0) < 15 then
+    perform app.block('A session needs at least 15 minutes.');
+  end if;
   if p ->> 'id' is not null then
     select * into v from public.orientation_sessions where id = (p ->> 'id')::uuid for update;
     if not found then

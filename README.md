@@ -6,7 +6,7 @@ FTSI OS is the multi-school programme management platform for the **Future Tech 
 
 Every request passes two independent security checks before reaching school data:
 1. **Application layer (Next.js 16 App Router)** — verifies signed-in user session, role permissions, MFA assurance level (`aal2`) for internal roles, and validates inputs with Zod.
-2. **Database layer (Supabase PostgreSQL, Mumbai region)** — enforces Row Level Security (RLS) across all 46 tables, composite `(school_id, parent_id)` foreign keys, immutable `audit_log` triggers, and protected `SECURITY DEFINER` transition functions.
+2. **Database layer (Supabase PostgreSQL, Mumbai region)** — enforces Row Level Security (RLS) across all 58 tables, composite `(school_id, parent_id)` foreign keys, immutable `audit_log` triggers, and protected `SECURITY DEFINER` transition functions.
 
 ### Strict Release 1 Privacy Boundary
 Release 1 is strictly **counts-and-links only**. No table stores:
@@ -22,7 +22,7 @@ Student media must remain in the school's own drive and be referenced via a veri
 - **Framework**: Next.js 16 (App Router, Turbopack), React 19, TypeScript (`strict: true`)
 - **Styling & UI**: Tailwind CSS v4, Radix UI / shadcn-style primitives
 - **Forms & Validation**: React Hook Form + Zod
-- **Database & Auth**: Supabase PostgreSQL + Auth + MFA + RLS (46 tables)
+- **Database & Auth**: Supabase PostgreSQL + Auth + MFA + RLS (58 tables)
 - **Testing**: Vitest (rule & calculation tests), pgTAP (RLS isolation tests), Playwright (E2E journeys — Phase 6)
 
 ## Local Setup
@@ -50,6 +50,9 @@ Student media must remain in the school's own drive and be referenced via a veri
    - `supabase/migrations/202612300011_activities_and_reports.sql`
    - `supabase/migrations/202612300012_support_and_reminders.sql`
    - `supabase/migrations/202612300013_scorecards_and_year_end.sql`
+   - `supabase/migrations/202701020014_registration_survey_and_review.sql`
+   - `supabase/migrations/202701020015_mou.sql` (also creates the private storage bucket `mou`)
+   - `supabase/migrations/202701020016_induction_and_orientation.sql`
    - `supabase/seed/001_reference_data.sql`
    - `supabase/seed/002_toolkit_2026_2.sql`
    - `supabase/seed/003_year_2026_2.sql`

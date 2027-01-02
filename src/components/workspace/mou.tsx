@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { ActionButton, ActionForm, Facts, Field, Muted, ReasonButton, Section, StatRow } from "@/components/shared/kit";
 import { PageHeader } from "@/components/shared/page-header";
 import { PillarMark } from "@/components/shared/pillar-mark";
@@ -156,7 +157,7 @@ export function SchoolMou({ schoolId }: { schoolId: string }) {
   return (
     <div className="print-page max-w-3xl space-y-5">
       <div className="no-print space-y-5">
-        <PageHeader title="MOU" description="The agreement between your school and Merapath." actions={shown && <StatusLabel status={phase} />} />
+        <PageHeader title="MOU" description="The agreement between your school and Merapath." actions={shown && phase !== "review" && <StatusLabel status={phase} />} />
         {shown ? (
           <Section title={phase === "agreed" && copies ? "Waiting for FTSI to sign" : title} description={phase === "agreed" && copies ? "Your signed copy is uploaded. You do not need to do anything now." : text}>
             {phase === "review" && mayDecide && (
@@ -309,7 +310,7 @@ function Wording() {
         <Section title={draft ? "Edit the draft" : "Write the next version"} description="Saving does not change any MOU that was already sent.">
           <ActionForm key={`${draft?.id}-${draft?.body.length}-${approved?.id}`} submitLabel="Save draft wording" onSubmit={(v) => run("saveMouWording", { body: v.text("body") })}>
             <Field label="Wording" hint="Start a heading with ## and a list line with -. Put a part that is not decided yet in [square brackets]."><Textarea name="body" rows={22} className="font-mono text-xs" defaultValue={draft?.body ?? approved?.body ?? MOU_DRAFT} /></Field>
-            <details className="text-sm text-ink"><summary className="flex min-h-11 cursor-pointer items-center font-medium">What the system fills in</summary><ul className="space-y-1">{Object.entries(MOU_PLACEHOLDERS).map(([k, label]) => <li key={k}><code className="text-xs">{`{{${k}}}`}</code> {label}</li>)}</ul></details>
+            <details className="group text-sm text-ink"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium text-primary">What the system fills in<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden /></summary><ul className="space-y-1">{Object.entries(MOU_PLACEHOLDERS).map(([k, label]) => <li key={k}><code className="text-xs">{`{{${k}}}`}</code> {label}</li>)}</ul></details>
           </ActionForm>
         </Section>
       ) : <Muted>Only the Platform Administrator can change the wording.</Muted>}

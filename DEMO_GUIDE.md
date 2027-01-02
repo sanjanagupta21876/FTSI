@@ -46,9 +46,16 @@ The 13-step tour is at `/demo`. To show one piece of work from start to finish (
 
 To show a new school joining:
 
-1. Open `/` and choose **Register your school**. Fill in the four steps and send it. Note the reference number.
-2. Operations Vikram Deshmukh: **Registrations**, then open the school. Mark it contacted and approve it.
+1. Open `/` and choose **Register your school**. Fill in the eight steps and send it. Note the reference number.
+2. Operations Vikram Deshmukh: **Registrations**, then open the school. Read the survey, then use **Ask a question**. Answer it at **Check your registration** with the reference and one of the two work emails. Then approve it and leave "Invite now" ticked.
 3. The school is now in **Schools** as onboarding.
+
+### From the MOU to the first session
+1. Principal Harish Reddy (Deccan Valley Academy): **Start here**, then **Read the MOU**. Agree, print it and upload any PDF. Demo Mode does not keep the file.
+2. Operations Vikram Deshmukh: **MOUs**, then Deccan Valley Academy. Upload the final PDF. The setup item "agreement on file" completes by itself. Northstar's MOU is ending, so you can prepare a renewal.
+3. Administrator Ananya Kulkarni: **MOUs**, then **Wording**. The sample wording is invented. Merapath must approve the real one.
+4. Principal Harish Reddy: **Induction**. Read the parts and join the live session.
+5. Operations: **Orientation sessions**. Record who came to Lakeside's session, or plan a new one. **Onboarding progress** shows the seven steps for each school.
 
 The sample Lakeside registration shows the warning for a school that may already exist.
 

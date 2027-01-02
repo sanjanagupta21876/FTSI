@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { CheckCircle2, ChevronDown, Circle } from "lucide-react";
 import { ActionButton, ActionForm, EvidenceLink, Facts, Field, Muted, ReasonButton, Section } from "@/components/shared/kit";
 import { PageHeader } from "@/components/shared/page-header";
@@ -49,7 +50,7 @@ export function StartHere({ schoolId }: { schoolId: string }) {
   const read = partsRead(state, schoolId, session.userId).size;
   if (can(session.role, "induction.take") && read < INDUCTION.length) items.push({ id: "induction", title: "Do the online induction", detail: `${read} of ${INDUCTION.length} parts read. About 10 minutes in all`, href: `${base}/induction`, action: read ? "Continue" : "Start" });
   const next = schoolSessions(state, session, schoolId).filter((o) => o.status === "scheduled" && indiaParts(o.startsAt).on >= state.today && !state.orientationSeats.some((s) => s.sessionId === o.id && s.userId === session.userId)).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
-  if (next && can(session.role, "induction.take")) items.push({ id: next.id, title: `Join: ${next.title}`, detail: formatDisplayDateTime(next.startsAt), href: `${base}/induction#sessions`, action: "Join" });
+  if (next && can(session.role, "induction.take")) items.push({ id: next.id, title: `Join: ${next.title}`, detail: formatDisplayDateTime(next.startsAt), href: `${base}/induction?tab=sessions`, action: "Join" });
   return items.length ? <Section title="Start here"><TaskList items={items} empty="" /></Section> : null;
 }
 
@@ -60,8 +61,14 @@ function InductionParts({ schoolId }: { schoolId: string }) {
   const mayTake = can(session.role, "induction.take");
   const read = partsRead(state, schoolId, session.userId);
   const [open, setOpen] = React.useState<InductionPart | null>(() => INDUCTION.find((p) => !read.has(p.key))?.key ?? null);
+  /** Brings the next part to the top, so a phone shows its first lines and no message covers its button. */
+  const openNext = (after: InductionPart) => {
+    const next = INDUCTION.find((x) => x.key !== after && !read.has(x.key))?.key ?? null;
+    setOpen(next);
+    requestAnimationFrame(() => document.getElementById(next ? `start-${next}` : "induction-top")?.scrollIntoView({ block: "start" }));
+  };
   return (
-    <div className="space-y-4">
+    <div id="induction-top" className="scroll-mt-28 space-y-4">
       {mayTake && (read.size === INDUCTION.length
         ? <p role="status" className="rounded-md border border-success/25 bg-success-soft px-4 py-3 text-sm text-ink">You have finished the induction. You can read any part again.</p>
         : <Muted>{read.size} of {INDUCTION.length} parts read. Each takes one or two minutes.</Muted>)}
@@ -70,7 +77,7 @@ function InductionParts({ schoolId }: { schoolId: string }) {
           const isOpen = open === p.key;
           const isRead = read.has(p.key);
           return (
-            <li key={p.key} className="min-w-0 rounded-lg border border-border bg-surface">
+            <li key={p.key} id={`start-${p.key}`} className="min-w-0 scroll-mt-28 rounded-lg border border-border bg-surface">
               <button type="button" aria-expanded={isOpen} aria-controls={`part-${p.key}`} onClick={() => setOpen(isOpen ? null : p.key)} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left">
                 {mayTake && (isRead ? <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden /> : <Circle className="h-5 w-5 shrink-0 text-ink-subtle" aria-hidden />)}
                 <span className="min-w-0 flex-1 text-sm font-semibold text-ink">{i + 1}. {p.title}{mayTake && <span className="sr-only">, {isRead ? "read" : "not read"}</span>}</span>
@@ -81,7 +88,7 @@ function InductionParts({ schoolId }: { schoolId: string }) {
                   <p className="text-sm text-ink">{p.intro}</p>
                   <dl className="space-y-3">{p.points.map(([t, text]) => <div key={t}><dt className="text-sm font-medium text-ink">{t}</dt><dd className="text-sm text-ink-muted">{text}</dd></div>)}</dl>
                   {p.note && <p className="text-xs text-ink-muted">{p.note}</p>}
-                  {mayTake && !isRead && <div className="flex justify-end"><ActionButton onAction={() => run("finishInductionPart", { schoolId, part: p.key })} onDone={(o) => { if (o.ok) setOpen(INDUCTION.find((x) => x.key !== p.key && !read.has(x.key))?.key ?? null); }}>I have read this</ActionButton></div>}
+                  {mayTake && !isRead && <div className="flex justify-end"><ActionButton onAction={() => run("finishInductionPart", { schoolId, part: p.key })} onDone={(o) => o.ok && openNext(p.key)}>I have read this</ActionButton></div>}
                 </div>
               )}
             </li>
@@ -157,12 +164,13 @@ function SchoolSessions({ schoolId }: { schoolId: string }) {
 export function SchoolInduction({ schoolId }: { schoolId: string }) {
   const { state, session } = useWorkspace();
   const school = state.schools.find((s) => s.id === schoolId)!;
+  const tab = useSearchParams().get("tab") ?? undefined;
   const seesProgress = session.role !== "teacher" && session.role !== "pillar_lead";
   return (
     <div className="max-w-3xl space-y-5">
       <PageHeader title="Induction" description="Learn how FTSI works, then join a live session to ask your questions." />
       {seesProgress && joiningSteps(state, school).some((s) => !s.isDone) && <JoiningList school={school} />}
-      <Tabs label="Induction" items={[
+      <Tabs label="Induction" initial={tab} items={[
         { value: "parts", label: "Online induction", content: <InductionParts schoolId={schoolId} /> },
         { value: "sessions", label: "Live sessions", content: <SchoolSessions schoolId={schoolId} /> },
       ]} />
@@ -287,8 +295,8 @@ function OfficeSession({ o }: { o: OrientationRecord }) {
         [o.status === "held" ? "Attended" : "Will come", String(listed.length)], ...(o.status === "held" ? [["Average rating", rated.length ? `${(rated.reduce((n, s) => n + s.rating!, 0) / rated.length).toFixed(1)} of 5, from ${rated.length}` : "No feedback yet"] as [string, string]] : []),
       ]} />
       {o.cancelReason && <p className="mt-3 text-sm text-ink"><span className="text-ink-muted">Cancelled: </span>{o.cancelReason}</p>}
-      <details className="mt-3 text-sm text-ink">
-        <summary className="flex min-h-11 cursor-pointer items-center font-medium">Details, people and feedback</summary>
+      <details className="group mt-3 text-sm text-ink">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium text-primary">Details, people and feedback<ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden /></summary>
         <div className="space-y-4">
           <SessionText o={o} />
           {listed.length ? <ul className="divide-y divide-border">{listed.map((s) => <li key={s.id} className="py-2"><p className="font-medium">{person(s.userId)}</p><p className="text-xs text-ink-muted">{school(s.schoolId)}{s.rating ? `. ${s.rating} of 5. ${s.feedback ?? ""}` : ""}</p></li>)}</ul> : <Muted>Nobody is on the list yet.</Muted>}

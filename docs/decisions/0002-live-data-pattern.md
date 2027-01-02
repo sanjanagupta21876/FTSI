@@ -62,7 +62,20 @@ Screens inside a school read many linked records, so they share one layer instea
 ## Open to visitors
 - Only `rpc_submit_registration`, `rpc_public_video_url` and `rpc_read_invitation` can be called without signing in. The first validates, limits repeats and returns a reference. Nobody outside Admin and Operations can read `registration_requests`.
 - The home page shows a video link when the `settings` table has `public_site` with `{"demo_video_url": "https://..."}`.
-- Approving a registration prepares two invitations. They cannot be used until someone in the office sends them from People and invitations.
+- Approving a registration prepares two invitations. They are sent at once when the office leaves "Invite now" ticked, or later from People and invitations.
+- `rpc_registration_status` and `rpc_answer_registration` are also open to visitors. They need the reference and the Principal's or Coordinator's email address, say the same when either is wrong, and never return contact details or office notes.
+
+## MOUs and their files
+- An administrator writes and approves the wording. The first draft in migration 0015 has parts in square brackets, and it cannot be approved until Merapath has decided them. An MOU cannot be sent before that.
+- The text is fixed when it is sent. A trigger refuses any change to a signed or cancelled MOU. A renewal is the next version.
+- Both sides sign on paper or with their own signing tool, and upload the PDF. No e-signature service is connected.
+- Signed PDFs are the only files the app stores. The browser puts them in the private bucket `mou`, at `<school>/<mou>/<random>.pdf`. The bucket's rules let only the Principal of that school and the office add or open them, and nobody can replace or delete one from the app. `fileMou` then checks that the file arrived. Downloads use a link that works for one minute.
+- An MOU has commercial terms, so mentors, Coordinators and teachers see only that it is signed.
+
+## Induction and orientation
+- The seven induction parts are in `src/lib/workspace/induction.ts`. The database stores only who read which part.
+- Live sessions hold a link to the office's own meeting tool. Recordings and materials are links too.
+- The seven onboarding steps are worked out from the records each time. They inform and never block.
 
 ## Adding a module
 1. Write the migration and its tests, then run `npx supabase db reset` and `npx supabase test db`.
