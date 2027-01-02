@@ -53,8 +53,7 @@
   --text-xs--line-height: 1.4;
 }
 
-/* One colour for each pillar, from the FTSI Toolkit. In the workspace, use for icons, dots and thin lines only.
- * The public pillar pages also use it as a ground. White text passes 4.5:1 on all six. */
+/* One colour for each pillar, from the FTSI Toolkit. Use for icons, dots and thin lines only. */
 @theme static {
   --color-pillar-1: #a3238e;
   --color-pillar-2: #0077ae;
