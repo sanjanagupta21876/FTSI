@@ -6,12 +6,12 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(77);
 
 -- ----------------------------------------------------------------- structure
 select is(
   (select count(*)::int from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'),
-  52, 'public schema contains the 45 Release 1 tables, and the seven added since');
+  58, 'public schema contains the 45 Release 1 tables, and the thirteen added since');
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public' and rowsecurity = false),
   0, 'every public table has Row Level Security enabled');
@@ -28,8 +28,8 @@ select is(
   0, 'a visitor who is not signed in can read no table or view');
 select is(
   (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'rpc\_%' and has_function_privilege('anon', oid, 'EXECUTE')
-     and proname not in ('rpc_submit_registration', 'rpc_public_video_url', 'rpc_read_invitation')),
-  0, 'a visitor who is not signed in can call only the registration form, the video link and the invitation check');
+     and proname not in ('rpc_submit_registration', 'rpc_public_video_url', 'rpc_read_invitation', 'rpc_registration_status', 'rpc_answer_registration')),
+  0, 'a visitor who is not signed in can call only the registration form and its status, the video link and the invitation check');
 select is(
   (select count(*)::int from pg_proc where pronamespace = 'app'::regnamespace
    and proname in ('write_audit_log', 'write_session', 'notify', 'notify_internal', 'notify_school_role', 'sync_onboarding', 'recount_students', 'require_team_editor', 'require_staff', 'current_session')
@@ -191,7 +191,11 @@ select is((select count(*)::int from public.schools), 0, 'and the next mentor ha
 -- ------------------------------------------------- activating, settings, pausing
 select tests.login('ops');
 select throws_ok($$ select public.rpc_activate_school(tests.school('a')) $$, '23514', 'RULE_BLOCKED: 2 mandatory setup items are still open.', 'a school with open setup items cannot be activated');
-select public.rpc_set_onboarding_item(id, true) from public.onboarding_items where school_id = tests.school('a') and key in ('agreement_signed', 'launch_date_set');
+select throws_ok($$ select public.rpc_set_onboarding_item(id, true) from public.onboarding_items where school_id = tests.school('a') and key = 'agreement_signed' $$, '23514', null, 'nobody ticks the agreement by hand');
+select public.rpc_set_onboarding_item(id, true) from public.onboarding_items where school_id = tests.school('a') and key = 'launch_date_set';
+reset role;
+update public.onboarding_items set status = 'completed' where school_id = tests.school('a') and key = 'agreement_signed';
+set local role authenticated;
 select lives_ok($$ select public.rpc_activate_school(tests.school('a')) $$, 'and can be once they are done');
 select throws_ok($$ select public.rpc_set_school_status(tests.school('a'), 'paused', '') $$, '22023', null, 'pausing needs a reason');
 select tests.login('teacher_a', 'aal1');
