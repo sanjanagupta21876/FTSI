@@ -5,15 +5,17 @@ export type PillarMeta = {
   number: number;
   name: string;
   shortName: string;
+  /** Address of its public page: /pillars/<slug>. */
+  slug: string;
 };
 
 export const PILLARS: readonly PillarMeta[] = [
-  { number: 1, name: "AI-Enabled School", shortName: "AI" },
-  { number: 2, name: "Cyber-Safe School", shortName: "Cyber" },
-  { number: 3, name: "Innovation and SIC Excellence", shortName: "Innovation" },
-  { number: 4, name: "Startup, IPR and Incubation", shortName: "Startup & IPR" },
-  { number: 5, name: "Industry and Institution Connect", shortName: "Industry" },
-  { number: 6, name: "Capacity Building and Recognition", shortName: "Capacity" },
+  { number: 1, name: "AI-Enabled School", shortName: "AI", slug: "ai-enabled-school" },
+  { number: 2, name: "Cyber-Safe School", shortName: "Cyber", slug: "cyber-safe-school" },
+  { number: 3, name: "Innovation and SIC Excellence", shortName: "Innovation", slug: "innovation-and-sic" },
+  { number: 4, name: "Startup, IPR and Incubation", shortName: "Startup & IPR", slug: "startup-ipr-incubation" },
+  { number: 5, name: "Industry and Institution Connect", shortName: "Industry", slug: "industry-and-institution-connect" },
+  { number: 6, name: "Capacity Building and Recognition", shortName: "Capacity", slug: "capacity-building-and-recognition" },
 ] as const;
 
 /** The eight FTSI implementation stages, in delivery order (April to March). */

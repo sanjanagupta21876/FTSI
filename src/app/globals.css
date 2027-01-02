@@ -11,8 +11,14 @@
   --color-primary-soft: #edf1f9;
   --color-primary-foreground: #ffffff;
 
-  /* Decoration only. Too light for small text on white. */
-  --color-accent: #e87800;
+  /* Fills and decoration. Put dark ink on it, never white. Too light for small text on white. */
+  --color-accent: #f08a1c;
+  --color-accent-hover: #ffa043;
+
+  /* The dark ground of the public pages. */
+  --color-night: #0b1f47;
+  --color-night-soft: #163366;
+  --color-night-muted: #c3cfe6;
 
   --color-ink: #17212b;
   --color-ink-muted: #52606d;
@@ -33,6 +39,7 @@
   --color-danger-soft: #fdeceb;
 
   --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-schibsted), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-sm: 6px;
@@ -46,7 +53,8 @@
   --text-xs--line-height: 1.4;
 }
 
-/* One colour for each pillar, from the FTSI Toolkit. Use for icons, dots and thin lines only. */
+/* One colour for each pillar, from the FTSI Toolkit. In the workspace, use for icons, dots and thin lines only.
+ * The public pillar pages also use it as a ground. White text passes 4.5:1 on all six. */
 @theme static {
   --color-pillar-1: #a3238e;
   --color-pillar-2: #0077ae;
@@ -75,6 +83,31 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Public pages: the lights of the school come on once. Everything is readable without it. */
+@keyframes lights-on {
+  from {
+    filter: brightness(0.35) saturate(0.6);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lights-on {
+    animation: lights-on 0.7s ease-out backwards;
+  }
+  html:has(.public-site) {
+    scroll-behavior: smooth;
+  }
+}
+/* Sections stay clear of the fixed header after a jump. Pillar pages also have a fixed row of section links. */
+.public-site [id] {
+  scroll-margin-top: calc(var(--banner-height, 0px) + 4rem);
+}
+.public-site article [id] {
+  scroll-margin-top: calc(var(--banner-height, 0px) + 7rem);
+}
+.public-site .on-dark :focus-visible {
+  outline-color: #ffffff;
 }
 
 /* Clear accessible focus ring for keyboard navigation (WCAG 2.2 AA) */

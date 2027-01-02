@@ -12,6 +12,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary-hover shadow-xs",
+        /* The main call to action on a dark or coloured ground. */
+        accent: "bg-accent text-night font-semibold hover:bg-accent-hover shadow-xs",
         secondary:
           "bg-surface text-ink border border-border hover:bg-surface-subtle hover:border-border-strong",
         ghost: "text-ink-muted hover:text-ink hover:bg-surface-muted",

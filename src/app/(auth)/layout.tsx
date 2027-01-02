@@ -20,7 +20,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <p className="text-xs font-medium uppercase tracking-widest text-white/75">
             {MESSAGES.brand.fullName}
           </p>
-          <p className="text-3xl font-semibold tracking-tight leading-snug">
+          <p className="font-display text-3xl font-semibold tracking-tight leading-snug">
             Plan the year, run the activities and show what improved.
           </p>
           <p className="text-sm text-white/75 leading-relaxed">
