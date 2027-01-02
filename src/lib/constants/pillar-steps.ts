@@ -63,6 +63,15 @@ export const PILLAR_STEPS: Record<number, PillarStep[]> = {
   ],
 };
 
+const MONTHS = ["April", "May", "June", "July", "August", "September", "October", "November", "December", "January", "February", "March"];
+
+/** The months of a step in words, such as "April to May" or "May and December". */
+export const monthsInWords = (windows: PillarStep["windows"]) =>
+  windows
+    .map(([from, to]) => (from === to ? MONTHS[from] : `${MONTHS[from]} to ${MONTHS[to]}`))
+    .join(", ")
+    .replace(/, ([^,]*)$/, " and $1");
+
 /** The step the Toolkit calendar asks for now: the one that ends soonest, or else the next to start. */
 export function nextToolkitStep(pillarNumber: number, date: string): PillarStep | undefined {
   const month = (Number(date.slice(5, 7)) + 8) % 12;

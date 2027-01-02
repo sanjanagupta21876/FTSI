@@ -25,7 +25,7 @@ export function StyleGuide() {
 
       <Section title="Buttons" description="One primary button on each screen.">
         <div className="flex flex-wrap items-center gap-2">
-          <Button>Primary</Button><Button variant="secondary">Secondary</Button><Button variant="ghost">Quiet</Button><Button variant="destructive">Remove</Button><Button disabled>Not available</Button>
+          <Button>Primary</Button><Button variant="accent">On a dark ground</Button><Button variant="secondary">Secondary</Button><Button variant="ghost">Quiet</Button><Button variant="destructive">Remove</Button><Button disabled>Not available</Button>
         </div>
       </Section>
 

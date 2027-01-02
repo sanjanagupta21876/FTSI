@@ -36,7 +36,7 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight text-ink leading-tight">{title}</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-ink leading-tight">{title}</h1>
         {description && (
           <p className="mt-1 text-sm text-ink-muted max-w-2xl leading-relaxed">{description}</p>
         )}
