@@ -121,27 +121,30 @@ export type NavItem = {
 
 const isActive = (item: NavItem, pathname: string) => pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
 
-const Count = ({ value }: { value?: number }) =>
+const Count = ({ value, dark }: { value?: number; dark?: boolean }) =>
   value ? (
-    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-white">
+    <span className={cn("inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums", dark ? "bg-white text-night" : "bg-primary text-white")}>
       {value}
       <span className="sr-only"> waiting</span>
     </span>
   ) : null;
 
-const rowClass = (active: boolean) =>
+const rowClass = (active: boolean, dark?: boolean) =>
   cn(
     "flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors lg:min-h-9",
-    active ? "bg-primary-soft text-primary" : "text-ink-muted hover:bg-surface-subtle hover:text-ink",
+    dark
+      ? active ? "bg-accent text-night" : "text-night-muted hover:bg-night-soft hover:text-white"
+      : active ? "bg-primary-soft text-primary" : "text-ink-muted hover:bg-surface-subtle hover:text-ink",
   );
 
-function MenuLinks({ items, pathname, onNavigate }: { items: NavItem[]; pathname: string; onNavigate?: () => void }) {
+/** `dark` is the blue side menu on laptops. The menu on phones is white. */
+function MenuLinks({ items, pathname, onNavigate, dark }: { items: NavItem[]; pathname: string; onNavigate?: () => void; dark?: boolean }) {
   const groups = [...new Set(items.map((i) => i.group ?? ""))].sort((a, b) => Number(!!a) - Number(!!b));
   return (
     <div className="space-y-4">
       {groups.map((group) => (
         <div key={group}>
-          {group && <p aria-hidden className="mb-1 px-3 text-xs text-ink-subtle">{group}</p>}
+          {group && <p aria-hidden className={cn("mb-1 px-3 text-xs", dark ? "text-night-muted" : "text-ink-subtle")}>{group}</p>}
           <ul className="space-y-0.5" {...(group ? { "aria-label": group } : {})}>
             {items.filter((i) => (i.group ?? "") === group).map((item) => {
               const Icon = NAV_ICONS[item.icon];
@@ -149,12 +152,12 @@ function MenuLinks({ items, pathname, onNavigate }: { items: NavItem[]; pathname
               return (
                 <li key={item.href}>
                   {item.soon ? (
-                    <span className="flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm text-ink-subtle lg:min-h-9"><Icon className="h-4 w-4 shrink-0" aria-hidden /><span className="flex-1">{item.label}</span><span className="text-xs">Soon</span></span>
+                    <span className="flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm opacity-80 lg:min-h-9"><Icon className="h-4 w-4 shrink-0" aria-hidden /><span className="flex-1">{item.label}</span><span className="text-xs">Soon</span></span>
                   ) : (
-                    <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={rowClass(active)}>
+                    <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={rowClass(active, dark)}>
                       <Icon className="h-4 w-4 shrink-0" aria-hidden />
                       <span className="flex-1">{item.label}</span>
-                      <Count value={item.count} />
+                      <Count value={item.count} dark={dark} />
                     </Link>
                   )}
                 </li>
@@ -220,13 +223,13 @@ export function AppShell({
       </a>
       <form ref={signOutForm} action={onSignOut ?? signOutAction} onSubmit={clearAllDrafts} hidden />
 
-      <aside className="no-print hidden border-r border-border bg-surface lg:sticky lg:top-[var(--banner-height,0px)] lg:flex lg:h-[calc(100dvh-var(--banner-height,0px))] lg:flex-col">
+      <aside className="on-dark no-print hidden bg-night text-white lg:sticky lg:top-[var(--banner-height,0px)] lg:flex lg:h-[calc(100dvh-var(--banner-height,0px))] lg:flex-col">
         <Link href={homeHref} className="flex h-14 shrink-0 items-center gap-2.5 px-4">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white" aria-hidden>FT</span>
-          <span className="text-sm font-semibold text-ink">{MESSAGES.brand.name}</span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent font-display text-xs font-bold text-night" aria-hidden>FT</span>
+          <span className="font-display text-base font-bold">{MESSAGES.brand.name}</span>
         </Link>
         <nav aria-label="Main menu" className="flex-1 overflow-y-auto px-2.5 py-2">
-          <MenuLinks items={navItems} pathname={pathname} />
+          <MenuLinks items={navItems} pathname={pathname} dark />
         </nav>
       </aside>
 

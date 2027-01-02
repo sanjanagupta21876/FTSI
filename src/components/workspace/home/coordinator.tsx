@@ -14,7 +14,7 @@ export function CoordinatorHome({ schoolId }: { schoolId: string }) {
   const progress = currentProgress(state, schoolId);
   return (
     <div className="space-y-5">
-      <PageHeader title="This week" actions={<CreateActivity schoolId={schoolId} />} />
+      <PageHeader scene={6} title="This week" actions={<CreateActivity schoolId={schoolId} />} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ToDo schoolId={schoolId} title="Your tasks" empty={<>Nothing needs you right now. <Link href={`${base}/evidence`} className="font-medium text-primary hover:underline">Check the evidence list</Link> for gaps.</>} />
         <Section title="Waiting for someone else">

@@ -18,19 +18,19 @@ const Bullets = ({ items, color }: { items: string[]; color: string }) => (
   </ul>
 );
 
-/** One layout for all six pillars. Only the words, the colour and the picture change. */
+/** One layout for all six pillars. It uses the blue of the home page. Only the words and the picture change. */
 export function PillarPage({ pillar }: { pillar: PillarMeta }) {
   const { number, name } = pillar;
   const c = PILLAR_CONTENT[number]!;
   const steps = PILLAR_STEPS[number]!;
-  const color = `var(--color-pillar-${number})`;
+  const color = "var(--color-primary)";
   const mine = <T extends { pillarNumber: number | null }>(rows: readonly T[]) => rows.filter((r) => r.pillarNumber === number);
   const previous = PILLARS[(number + 4) % 6]!;
   const next = PILLARS[number % 6]!;
 
   return (
     <article>
-      <header className="on-dark text-white" style={{ background: color }}>
+      <header className="on-dark bg-night text-white">
         <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 pb-10 pt-6 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:py-12">
           <div className="space-y-5">
             <nav aria-label="Breadcrumb"><Link href="/#pillars" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden />All six pillars</Link></nav>
@@ -38,8 +38,8 @@ export function PillarPage({ pillar }: { pillar: PillarMeta }) {
               <p className="text-base font-semibold">Pillar {number}: {name}</p>
               <h1 className="font-display text-[2rem] font-bold leading-[1.1] text-balance sm:text-[2.75rem]">{c.headline}</h1>
             </div>
-            <p className="max-w-xl text-lg leading-relaxed">{c.intro}</p>
-            <Button asChild size="lg" className="min-h-12 bg-white text-night hover:bg-surface-muted"><Link href="/register">Register your school</Link></Button>
+            <p className="max-w-xl text-lg leading-relaxed text-night-muted">{c.intro}</p>
+            <Button asChild variant="accent" size="lg" className="min-h-12"><Link href="/register">Register your school</Link></Button>
           </div>
           <PillarScene number={number} className="lights-on block aspect-[16/10] w-full rounded-lg border-8 border-white" />
         </div>

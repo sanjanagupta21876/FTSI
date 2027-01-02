@@ -21,7 +21,7 @@ function SchoolOverview({ schoolId }: { schoolId: string }) {
   const { state, school, base } = useSchoolHome(schoolId);
   return (
     <div className="space-y-5">
-      <PageHeader title="School overview" description={`${school.city}, ${school.state}. Session ${school.sessionLabel}.`} actions={school.status !== "active" && <StatusLabel status={school.status} />} />
+      <PageHeader scene={6} title="School overview" description={`${school.city}, ${school.state}. Session ${school.sessionLabel}.`} actions={school.status !== "active" && <StatusLabel status={school.status} />} />
       <Section title="Needs attention"><TaskList items={schoolProblems(state, schoolId, 5).map((p) => ({ ...p, action: "Look" }))} empty={<>No problems right now. <Link href={`${base}/scorecards`} className="font-medium text-primary hover:underline">Open the scorecards</Link>.</>} /></Section>
       <StageBar stages={schoolStages(state, schoolId)} />
       <div className="grid items-start gap-5 lg:grid-cols-2">

@@ -17,7 +17,7 @@ export function PrincipalHome({ schoolId }: { schoolId: string }) {
     .sort((a, b) => b.period.localeCompare(a.period) || b.version - a.version)[0];
   return (
     <div className="space-y-5">
-      <PageHeader title={`Hello, ${user.fullName}`} />
+      <PageHeader scene={6} title={`Hello, ${user.fullName}`} />
       <ToDo schoolId={schoolId} title="Waiting for you" empty={<>Nothing needs your decision. <Link href={`${base}/scorecards`} className="font-medium text-primary hover:underline">Read the latest scorecard</Link> when you have a moment.</>} />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <LevelProfile schoolId={schoolId} />
