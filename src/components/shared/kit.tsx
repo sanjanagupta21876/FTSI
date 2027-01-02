@@ -97,6 +97,10 @@ export class Values {
   checked(name: string): boolean {
     return this.data.has(name);
   }
+  file(name: string): File | null {
+    const v = this.data.get(name);
+    return v instanceof File ? v : null;
+  }
   all(name: string): string[] {
     return this.data.getAll(name).filter((v): v is string => typeof v === "string");
   }

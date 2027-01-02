@@ -8,6 +8,7 @@ import { StatusLabel } from "@/components/shared/status-label";
 import { TaskList } from "@/components/shared/task-list";
 import { PILLARS } from "@/lib/constants/pillars";
 import { currentProgress, schoolProblems, schoolStages } from "@/lib/workspace/selectors";
+import { StartHere } from "../induction";
 import { SchoolSetup } from "../setup";
 import { CoordinatorHome } from "./coordinator";
 import { LevelProfile, useSchoolHome } from "./parts";
@@ -39,7 +40,8 @@ export function SchoolHome({ schoolId }: { schoolId: string }) {
     return (
       <div className="space-y-5">
         <PageHeader title="Welcome" description={`${school.name} is being set up.`} />
-        <Section title="Nothing to do yet"><Muted>Your Coordinator and FTSI are finishing the setup. Your tasks appear here when the school is active.</Muted></Section>
+        <StartHere schoolId={schoolId} />
+        <Section title="No school tasks yet"><Muted>Your Coordinator and FTSI are finishing the setup. Your tasks appear here when the school is active.</Muted></Section>
       </div>
     );
   switch (session.role) {

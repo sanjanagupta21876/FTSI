@@ -1,5 +1,6 @@
 "use client";
 
+import { RegistrationStatusPage } from "@/features/registrations/components/registration-status";
 import { NoPermissionState } from "@/components/shared/states";
 import { RegisterForm } from "@/features/registrations/components/register-form";
 import { RegistrationPage } from "@/features/registrations/components/registration-page";
@@ -13,6 +14,11 @@ import { useWorkspace } from "@/components/workspace/context";
 export function DemoRegister() {
   const { register } = useDemo();
   return <RegisterForm today={DEMO_TODAY} submit={register} />;
+}
+
+export function DemoRegistrationStatus({ reference }: { reference: string }) {
+  const { checkRegistration, answerRegistration } = useDemo();
+  return <RegistrationStatusPage reference={reference} check={checkRegistration} answer={answerRegistration} />;
 }
 
 const NoAccess = () => <NoPermissionState message="Only Admin and Operations can open registrations." backHref="/admin" backLabel="Back to overview" />;
@@ -35,6 +41,7 @@ export function AdminRegistration({ id }: { id: string }) {
         addNote: (input) => run("addRegistrationNote", input),
         markContacted: (input) => run("markRegistrationContacted", input),
         decline: (input) => run("declineRegistration", input),
+        ask: (input) => run("askRegistration", input),
         approve: (input) => run("approveRegistration", input),
       }}
     />

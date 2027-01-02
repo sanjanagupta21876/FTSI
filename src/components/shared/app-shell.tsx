@@ -21,7 +21,10 @@ import {
   FileSpreadsheet,
   FlaskConical,
   History,
+  FileSignature,
   Inbox,
+  Presentation,
+  Route,
   LayoutDashboard,
   ListChecks,
   ListTodo,
@@ -46,6 +49,9 @@ export type NavIconKey =
   | "dashboard"
   | "schools"
   | "registrations"
+  | "mou"
+  | "onboarding"
+  | "induction"
   | "mentors"
   | "users"
   | "scorecards"
@@ -72,6 +78,9 @@ const NAV_ICONS: Record<NavIconKey, React.ComponentType<{ className?: string }>>
   dashboard: LayoutDashboard,
   schools: Building2,
   registrations: Inbox,
+  mou: FileSignature,
+  onboarding: Route,
+  induction: Presentation,
   mentors: UserCheck,
   users: Users,
   scorecards: Award,

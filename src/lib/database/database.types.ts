@@ -111,8 +111,52 @@ export interface Database {
           registered_on: string;
           launch_on: string | null;
           activated_on: string | null;
+          profile: Record<string, Json>;
         }
       >;
+      mou_templates: TableDef<AuditCols & { version: number; status: "draft" | "approved" | "retired"; body: string; approved_by: string | null; approved_at: string | null }>;
+      mous: TableDef<
+        SchoolScopedCols & {
+          template_id: string;
+          number: string;
+          version: number;
+          status: "draft" | "review" | "changes" | "agreed" | "signed" | "cancelled";
+          starts_on: string;
+          ends_on: string;
+          pillars: number[];
+          commercial_terms: string;
+          ftsi_name: string;
+          ftsi_title: string;
+          school_name: string;
+          school_title: string;
+          body: string;
+          change_request: string | null;
+          agreed_by: string | null;
+          agreed_at: string | null;
+          signed_on: string | null;
+          history: Array<{ at: string; by: string | null; text: string }>;
+        }
+      >;
+      mou_files: TableDef<SchoolScopedCols & { mou_id: string; kind: "school_copy" | "final"; path: string; name: string; size_bytes: number }>;
+      induction_reads: TableDef<SchoolScopedCols & { user_id: string; part: "welcome" | "pillars" | "year" | "school_roles" | "ftsi_roles" | "policies" | "results" }>;
+      orientation_sessions: TableDef<
+        AuditCols & {
+          school_id: string | null;
+          title: string;
+          about: string;
+          agenda: string;
+          host: string;
+          starts_at: string;
+          minutes: number;
+          meeting_url: string;
+          audience: Array<"principal" | "coordinator" | "pillar_lead" | "teacher">;
+          status: "scheduled" | "held" | "cancelled";
+          cancel_reason: string | null;
+          recording_url: string | null;
+          materials: Array<{ label: string; url: string }>;
+        }
+      >;
+      orientation_seats: TableDef<SchoolScopedCols & { session_id: string; user_id: string; attended: boolean | null; rating: number | null; feedback: string | null }>;
       academic_sessions: TableDef<
         SchoolScopedCols & {
           label: string;
@@ -621,7 +665,7 @@ export interface Database {
       registration_requests: TableDef<{
         id: string;
         reference: string;
-        status: "new" | "contacted" | "approved" | "declined";
+        status: "new" | "contacted" | "clarification" | "approved" | "declined";
         school_name: string;
         board: string;
         city: string;
@@ -641,6 +685,8 @@ export interface Database {
         audit_date_2: string;
         note: string | null;
         office_notes: Array<{ at: string; by: string; text: string }>;
+        profile: Record<string, Json>;
+        history: Array<{ at: string; by: string | null; kind: "contacted" | "question" | "answer" | "approved" | "declined"; text: string | null }>;
         decline_reason: string | null;
         decided_by: string | null;
         decided_at: string | null;
@@ -710,6 +756,8 @@ export interface Database {
       rpc_run_daily: { Args: Record<string, never>; Returns: Json };
       rpc_claim_digests: { Args: { p_limit: number }; Returns: Array<{ user_id: string; email: string; full_name: string; ids: string[]; items: Array<{ title: string; path: string }> }> };
       rpc_release_digest: { Args: { p_ids: string[] }; Returns: undefined };
+      rpc_registration_status: { Args: { p_reference: string; p_email: string }; Returns: Json };
+      rpc_answer_registration: { Args: { p_reference: string; p_email: string; p_text: string }; Returns: undefined };
       rpc_run: { Args: { p_name: string; p: Json }; Returns: string };
       rpc_create_invitation: { Args: { p_role: string; p_school_id: string | null; p_email: string; p_full_name: string; p_token_hash: string }; Returns: string };
       rpc_resend_invitation: { Args: { p_id: string; p_token_hash: string }; Returns: undefined };

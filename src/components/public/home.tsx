@@ -32,7 +32,7 @@ const SHARE = [
 const JOIN = [
   ["Register online", "Tell us about your school and who will lead the work."],
   ["FTSI reviews it", "The FTSI team checks your details and contacts your Coordinator."],
-  ["Open your account", "Your school's leaders get a private link to set up their workspace."],
+  ["Open your account", "Your leaders get a private link. The school and Merapath sign an MOU, and your team does a short online induction."],
   ["Begin with the audit", "FTSI and your school agree where you stand, then plan the year."],
 ] as const;
 

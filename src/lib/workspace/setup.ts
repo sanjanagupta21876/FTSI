@@ -41,7 +41,7 @@ export function officeSteps(state: WorkspaceState, school: SchoolRecord): Office
   return [
     { key: "coordinator", title: "Invite the Coordinator", detail: waiting("coordinator"), isDone: joined("coordinator") },
     { key: "principal", title: "Invite the Principal", detail: waiting("principal"), isDone: joined("principal") },
-    { key: "agreement", title: "File the signed agreement", detail: item(school, "agreement_signed") ? "Done" : "FTSI is doing this", isDone: item(school, "agreement_signed") },
+    { key: "agreement", title: "Prepare and sign the MOU", detail: item(school, "agreement_signed") ? "Signed by both sides" : "FTSI prepares it. The Principal reads and signs it.", isDone: item(school, "agreement_signed") },
     { key: "session", title: "Open the academic session", detail: school.sessionLabel ? `Session ${school.sessionLabel}` : "FTSI is doing this", isDone: !!school.sessionLabel },
     { key: "mentor", title: "Assign your FTSI Mentor", detail: item(school, "mentor_assigned") ? mentor?.fullName ?? "Assigned" : "FTSI is doing this", isDone: item(school, "mentor_assigned") },
   ];

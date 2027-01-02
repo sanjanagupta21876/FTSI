@@ -18,6 +18,9 @@ export type AdminSection =
   | "overview"
   | "schools"
   | "registrations"
+  | "mous"
+  | "onboarding"
+  | "orientation"
   | "mentors"
   | "users"
   | "scorecards"
@@ -28,6 +31,9 @@ const ADMIN_SECTIONS: Record<AdminSection, InternalRole[]> = {
   overview: OVERSIGHT,
   schools: OVERSIGHT,
   registrations: ["admin", "ops"],
+  mous: OVERSIGHT,
+  onboarding: OVERSIGHT,
+  orientation: OVERSIGHT,
   mentors: OVERSIGHT,
   users: ["admin", "ops"],
   scorecards: ["admin", "programme"],
@@ -47,6 +53,11 @@ export function adminSectionFromPath(pathname: string): AdminSection {
 
 const CAPABILITIES = {
   "registration.manage": ["admin", "ops"],
+  "mou.wording": ["admin"],
+  "mou.manage": ["admin", "ops"],
+  "mou.decide": ["principal"],
+  "orientation.manage": ["admin", "ops"],
+  "induction.take": ["principal", "coordinator", "pillar_lead", "teacher"],
   "school.create": ["admin", "ops"],
   "school.edit": ["admin", "ops"],
   "school.onboard": ["ops"],
@@ -105,6 +116,8 @@ export function invitableRoles(role: AppRole): readonly AppRole[] {
 /** Pages inside a school workspace that are not open to every school role. */
 const RESTRICTED_SCHOOL_PAGES: Record<string, readonly SchoolRole[]> = {
   approvals: ["principal"],
+  // An MOU holds commercial terms.
+  mou: ["principal"],
   setup: ["principal", "coordinator"],
   team: ["principal", "coordinator"],
   audit: ["principal", "coordinator", "pillar_lead"],
@@ -114,9 +127,9 @@ const RESTRICTED_SCHOOL_PAGES: Record<string, readonly SchoolRole[]> = {
   plan: ["principal", "coordinator", "pillar_lead"],
 };
 
-/** Merapath oversight and the assigned mentor may read every page except the approval queue. */
+/** Merapath oversight and the assigned mentor may read every page except the approval queue. Only the office reads an MOU. */
 export function canOpenSchoolPage(role: AppRole, page: string): boolean {
-  if (isInternalRole(role)) return page !== "approvals";
+  if (isInternalRole(role)) return page !== "approvals" && !(page === "mou" && role === "mentor");
   const allowed = RESTRICTED_SCHOOL_PAGES[page];
   return !allowed || allowed.includes(role);
 }

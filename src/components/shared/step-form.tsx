@@ -59,10 +59,13 @@ export function StepForm({ steps, submitLabel, extra, draftKey, onSubmit, onDone
       }
     >
       <div ref={root} className="scroll-mt-28">
-        <ol className="mb-5 grid gap-2" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+        {/* Names do not fit beside each other on a phone when there are many steps. */}
+        {steps.length > 5 && <p className="mb-2 text-sm text-ink-muted">Step {at + 1} of {steps.length}</p>}
+        {steps.length > 5 && <h2 className="mb-3 text-lg font-semibold text-ink">{steps[at]?.title}</h2>}
+        <ol className={cn("mb-5 grid", steps.length > 5 ? "gap-1" : "gap-2")} style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
           {steps.map((s, i) => (
             <li key={s.title} aria-current={i === at ? "step" : undefined} className={cn("border-t-4 pt-1.5 text-xs sm:text-sm", i <= at ? "border-primary text-ink" : "border-surface-muted text-ink-muted", i === at && "font-semibold")}>
-              {i + 1}. {s.title}
+              <span className={steps.length > 5 ? "sr-only" : undefined}>{i + 1}. {s.title}</span>
             </li>
           ))}
         </ol>

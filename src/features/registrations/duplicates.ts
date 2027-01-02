@@ -14,7 +14,7 @@ export function findDuplicates(request: Registration, schools: Known[], requests
   return {
     schools: schools.filter((s) => s.id !== request.schoolId).flatMap((s) => match(s, `/admin/schools/${s.id}`)),
     requests: requests
-      .filter((r) => r.id !== request.id && (r.status === "new" || r.status === "contacted"))
+      .filter((r) => r.id !== request.id && (r.status !== "approved" && r.status !== "declined"))
       .flatMap((r) => match({ id: r.id, name: r.schoolName, city: r.city, code: r.udiseCode }, `/admin/registrations/${r.id}`)),
   };
 }

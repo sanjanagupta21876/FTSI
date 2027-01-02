@@ -12,6 +12,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Table, Td } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
+import { ProfileFacilities, ProfileSurvey, ProfileWishes, SURVEY_NOTE } from "@/features/registrations/components/profile-facts";
 import { PILLARS } from "@/lib/constants/pillars";
 import { addPlainDays, formatDisplayDate } from "@/lib/dates";
 import { behindPillars, currentProgress, currentStageName, recommendations, reviewQueue, schoolAudit, schoolWorkload, supportNeed, visitCounts, visibleSchools } from "@/lib/workspace/selectors";
@@ -179,6 +180,12 @@ export function MentorSchool({ schoolId }: { schoolId: string }) {
           { value: "recovery", label: "Recovery plans", count: w.openRecovery, content: <RecoveryList schoolId={schoolId} /> },
           { value: "check-ins", label: "Weekly check-ins", content: <CheckInList schoolId={schoolId} /> },
           { value: "visits", label: "Monthly visits", content: <VisitList schoolId={schoolId} /> },
+          ...(school.profile ? [{ value: "registration", label: "From registration", content: (
+            <div className="grid items-start gap-6 lg:grid-cols-2">
+              <Section title="What the school wants"><ProfileWishes profile={school.profile} /></Section>
+              <div className="space-y-6"><Section title="Short survey" description={SURVEY_NOTE}><ProfileSurvey profile={school.profile} /></Section><Section title="Facilities"><ProfileFacilities profile={school.profile} /></Section></div>
+            </div>
+          ) }] : []),
         ]}
       />
     </div>

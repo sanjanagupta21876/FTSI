@@ -19,8 +19,13 @@ export default async function RegistrationSentPage({ searchParams }: { searchPar
       </div>
       <section className="space-y-2 border-t border-border pt-5">
         <h2 className="text-base font-semibold text-ink">What happens next</h2>
-        <p className="text-sm text-ink">FTSI will contact your school&apos;s Coordinator to book the readiness audit.</p>
-        <p className="text-sm text-ink-muted">You do not need to prepare anything now.</p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">
+          <li>FTSI reads your registration and may ask you a question.</li>
+          <li>When it is approved, your Principal and Coordinator are invited to open their accounts.</li>
+          <li>The school and Merapath sign an MOU, and your team does a short online induction.</li>
+          <li>The readiness audit follows.</li>
+        </ol>
+        <p className="text-sm"><Link href={`/register/status?ref=${ref}`} className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check your registration at any time</Link></p>
       </section>
       <Link href="/" className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">Back to the home page</Link>
     </div>
