@@ -35,7 +35,7 @@ export function SchoolPillar({ schoolId, number }: P & { number: number }) {
   const advice = recommendations(state, schoolId, progress.pillars).find((r) => r.pillarNumber === number);
   return (
     <div className="space-y-6">
-      <PageHeader title={pillar.name} breadcrumbs={[{ label: "Home", href: `/school/${schoolId}` }, { label: `Pillar ${number}` }]} actions={<>{p.score !== null && <BandLabel band={p.band} />}<HowPillar schoolId={schoolId} name={pillar.name} progress={p} weights={progress.weights} /></>} />
+      <PageHeader scene={number} title={pillar.name} breadcrumbs={[{ label: "Home", href: `/school/${schoolId}` }, { label: `Pillar ${number}` }]} actions={<>{p.score !== null && <BandLabel band={p.band} />}<HowPillar schoolId={schoolId} name={pillar.name} progress={p} weights={progress.weights} /></>} />
       <StatRow items={[{ label: "Progress", value: score(p.score) }, { label: "Activities accepted", value: `${p.acceptedActivities} of ${p.plannedActivities}`, detail: "Planned to date" }, { label: "Evidence accepted", value: `${p.acceptedEvidence} of ${p.expectedEvidence}`, detail: "Expected by now" }]} />
       <BehindPlan schoolId={schoolId} only={number} />
       {advice && <Section title="Recommended action" action={<AddAction schoolId={schoolId} pillarNumber={number} title={advice.action} />}><p className="text-sm text-ink">{advice.gap}. {advice.action}</p></Section>}

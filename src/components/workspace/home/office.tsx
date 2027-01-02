@@ -211,7 +211,7 @@ export function AdminHome() {
   ];
   return (
     <div className="space-y-5">
-      <PageHeader title="Home" />
+      <PageHeader scene={3} title="Home" />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Section title="Waiting for you"><TaskList items={tasks} empty={<>No decision is waiting. <Link href="/admin/schools" className="font-medium text-primary hover:underline">Look at the schools</Link> next.</>} /></Section>
         <Section title="Schools needing attention">

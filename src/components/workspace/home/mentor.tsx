@@ -27,7 +27,7 @@ export function MentorHome() {
     .sort((a, b) => a.on.localeCompare(b.on));
   return (
     <div className="space-y-5">
-      <PageHeader title="Your schools" actions={reviews > 0 && <Button asChild><Link href="/mentor/reviews">Review {reviews} {reviews === 1 ? "record" : "records"}</Link></Button>} />
+      <PageHeader scene={5} title="Your schools" actions={reviews > 0 && <Button asChild><Link href="/mentor/reviews">Review {reviews} {reviews === 1 ? "record" : "records"}</Link></Button>} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Section title="Who needs you most">
           <TaskList empty="" items={rows.map((r) => {
