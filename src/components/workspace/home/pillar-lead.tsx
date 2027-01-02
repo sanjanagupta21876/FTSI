@@ -16,7 +16,7 @@ export function PillarLeadHome({ schoolId }: { schoolId: string }) {
   const own = school.pillarLeads.filter((l) => l.userId === user.id).map((l) => l.pillarNumber).sort();
   return (
     <div className="max-w-3xl space-y-5">
-      <PageHeader title={`Hello, ${user.fullName}`} actions={<CreateActivity schoolId={schoolId} large />} />
+      <PageHeader title={`Hello, ${user.fullName}`} scene={own[0] ?? 3} actions={<CreateActivity schoolId={schoolId} large />} />
       <Today schoolId={schoolId} />
       <ToDo schoolId={schoolId} title="To do" empty={<>You have nothing waiting. <Link href={`${base}/evidence`} className="font-medium text-primary hover:underline">Check your evidence</Link> next.</>} />
       <Section title={own.length === 1 ? "Your pillar" : "Your pillars"}>
