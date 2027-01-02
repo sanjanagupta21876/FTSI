@@ -61,12 +61,14 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
 
   const [
     schools, sessions, setup, classes, clubs, leads, members, mentors, invitations, blocked, audits, answers, levels, surveys,
-    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions, improvements, helpMessages, planSteps, tasks,
+    plans, targets, activities, activitySections, activityChecks, reports, evidence, labs, checkIns, visits, visitNotes, actions, recovery, indicators, scorecards, suggestions, improvements, helpMessages, planSteps, mouTemplates, mous, mouFiles, inductionReads, orientationSeats, orientations, tasks,
   ] = await Promise.all([
     read("schools", "id"), read("academic_sessions"), read("onboarding_items"), read("class_sections"), read("club_chapters"), read("pillar_leads"),
     read("school_memberships"), read("mentor_assignments"), read("invitations"), read("blocked_dates"), read("audits"), read("audit_answers"), read("audit_levels"), read("survey_totals"),
     read("annual_plans"), read("plan_targets"), read("activities"), read("activity_sections"), read("activity_checks"), read("activity_reports"), read("evidence_items"), read("lab_period_logs"),
     read("check_ins"), read("visits"), read("visit_pillar_notes"), read("actions"), read("recovery_plans"), read("indicator_entries"), read("scorecards"), read("plan_suggestions"), read("activity_improvements"), read("help_messages"), read("plan_steps"),
+    read("mou_templates", "id"), read("mous"), read("mou_files"), read("induction_reads"), read("orientation_seats"),
+    all((schoolId ? db.from("orientation_sessions").select("*").or(`school_id.is.null,school_id.eq.${schoolId}`) : db.from("orientation_sessions").select("*")).order("starts_at").order("id")),
     // One school has a few hundred tasks a year. Pages about all schools need only a mentor's own open ones.
     schoolId ? read("school_tasks") : acting.role === "mentor" ? all(db.from("school_tasks").select("*").eq("owner_id", context.userId).eq("status", "open").order("id")) : [],
   ]);
@@ -97,6 +99,9 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
 
   const names = new Map(profiles.map((p) => [p.id, p.full_name]));
   const name = (id: string | null) => (id ? names.get(id) ?? "Former team member" : undefined);
+  /** A Principal cannot read the names of FTSI office staff. */
+  const fromOffice = (id: string | null) => (id && names.get(id)) || "FTSI office";
+  const filesOf = group(mouFiles, "mou_id");
   const liveClasses = live(classes);
   const className = new Map(liveClasses.map((c) => [c.id, `${c.grade}${c.section}`]));
   const targetOf = new Map(targetTemplates.map((t) => [t.id, t]));
@@ -171,6 +176,21 @@ export async function loadWorkspace(context: SessionContext, acting: ActingAs, s
       .map((i) => ({ id: i.id, email: i.email, fullName: i.full_name ?? "", role: i.role, schoolId: i.school_id, expiresAt: i.expires_at, status: invitationStatus(i), createdAt: i.created_at }))
       .reverse(),
     registrations,
+    mouTemplates: mouTemplates.map((t) => ({ id: t.id, version: t.version, status: t.status, body: t.body, approvedByName: name(t.approved_by), approvedAt: plain(t.approved_at) })).sort((a, b) => b.version - a.version),
+    mous: mous
+      .map((m) => ({
+        id: m.id, schoolId: m.school_id, number: m.number, version: m.version, status: m.status, startsOn: m.starts_on, endsOn: m.ends_on, pillars: m.pillars, commercialTerms: m.commercial_terms,
+        ftsiName: m.ftsi_name, ftsiTitle: m.ftsi_title, schoolName: m.school_name, schoolTitle: m.school_title, body: m.body, changeRequest: plain(m.change_request),
+        agreedByName: name(m.agreed_by), agreedAt: plain(m.agreed_at), signedOn: plain(m.signed_on), history: m.history.map((h) => ({ at: h.at, by: fromOffice(h.by), text: h.text })),
+        files: filesOf(m.id).map((f) => ({ id: f.id, kind: f.kind, path: f.path, name: f.name, byName: fromOffice(f.created_by), at: f.created_at })),
+      }))
+      .sort((a, b) => b.version - a.version),
+    inductionReads: inductionReads.map((r) => ({ schoolId: r.school_id, userId: r.user_id, part: r.part })),
+    orientations: orientations.map((o) => ({
+      id: o.id, schoolId: o.school_id, title: o.title, about: o.about, agenda: o.agenda, host: o.host, startsAt: o.starts_at, minutes: o.minutes, meetingUrl: o.meeting_url, audience: o.audience,
+      status: o.status, cancelReason: plain(o.cancel_reason), recordingUrl: plain(o.recording_url), materials: o.materials,
+    })),
+    orientationSeats: orientationSeats.map((s) => ({ id: s.id, sessionId: s.session_id, schoolId: s.school_id, userId: s.user_id, attended: s.attended, rating: plain(s.rating), feedback: plain(s.feedback) })),
     auditQuestions: questions
       .filter((q) => (usedVersions.size && schoolId ? usedVersions.has(q.version) : q.version === version))
       .map((q) => ({ id: q.id, pillarNumber: numberOf(q.pillar_id), position: q.position as 1 | 2 | 3, text: q.text }))

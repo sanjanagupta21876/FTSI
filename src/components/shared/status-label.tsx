@@ -9,6 +9,12 @@ const STATUS_MAP: Record<
   clarification: { label: "Question sent", variant: "attention" },
   declined: { label: "Declined", variant: "neutral" },
 
+  review: { label: "With the Principal", variant: "primary" },
+  changes: { label: "Change asked for", variant: "attention" },
+  agreed: { label: "Ready to sign", variant: "attention" },
+  ending: { label: "Ending soon", variant: "attention" },
+  no_mou: { label: "No MOU yet", variant: "neutral" },
+
   prospect: { label: "Prospect", variant: "neutral" },
   onboarding: { label: "Onboarding", variant: "attention" },
   active: { label: "Active", variant: "success" },
@@ -38,6 +44,7 @@ const STATUS_MAP: Record<
   completed: { label: "Completed", variant: "success" },
   waived: { label: "Waived", variant: "neutral" },
 
+  scheduled: { label: "Planned", variant: "primary" },
   planned: { label: "Planned", variant: "neutral" },
   held: { label: "Held", variant: "primary" },
 

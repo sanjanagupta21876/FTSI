@@ -4,7 +4,7 @@ import { ALL_ROLES, SCHOOL_ROLES } from "@/lib/constants/roles";
 import { backToSchools, getBottomNavItems, getInternalNavItems, getMentorNavItems, getSchoolNavItems } from "./navigation";
 
 const S = "/school/s1";
-const pages = ["approvals", "tasks", "audit", "plan", "calendar", "activities", "lab", "evidence", "scorecards", "year-end", "actions", "team"];
+const pages = ["approvals", "tasks", "audit", "plan", "calendar", "activities", "lab", "evidence", "scorecards", "year-end", "actions", "team", "induction", "mou"];
 const hrefs = (items: Array<{ href: string }>) => items.map((i) => i.href);
 
 describe("school menu", () => {
@@ -13,10 +13,12 @@ describe("school menu", () => {
   });
   it("keeps each role's pages", () => {
     const labels = (role: (typeof SCHOOL_ROLES)[number]) => getSchoolNavItems("s1", role).map((i) => i.label);
-    expect(labels("teacher")).toEqual(["Home", "My tasks", "Calendar", "Activities", "Evidence", "Mentor and actions"]);
-    expect(labels("pillar_lead")).toHaveLength(11);
-    expect(labels("coordinator")).toHaveLength(12);
-    expect(labels("principal")).toHaveLength(13);
+    expect(labels("teacher")).toEqual(["Home", "My tasks", "Calendar", "Activities", "Evidence", "Mentor and actions", "Induction"]);
+    expect(labels("pillar_lead")).toHaveLength(12);
+    expect(labels("coordinator")).toHaveLength(13);
+    expect(labels("principal")).toHaveLength(15);
+    expect(labels("coordinator")).not.toContain("MOU");
+    expect(getSchoolNavItems("s1", "mentor").map((i) => i.label)).not.toContain("MOU");
   });
   it("groups the menu and never leaves a group empty", () => {
     const groups = (role: (typeof SCHOOL_ROLES)[number]) => [...new Set(getSchoolNavItems("s1", role).map((i) => i.group))];
@@ -43,7 +45,7 @@ describe("phone bar", () => {
 describe("office menu", () => {
   it.each(["admin", "programme", "ops"] as const)("shows %s only allowed sections", (role) => {
     const items = getInternalNavItems([role]);
-    const sections = ["overview", "schools", "registrations", "mentors", "scorecards", "users", "audit-log", "settings"] as const;
+    const sections = ["overview", "schools", "registrations", "mous", "onboarding", "orientation", "mentors", "scorecards", "users", "audit-log", "settings"] as const;
     expect(hrefs(items)).toEqual(sections.filter((s) => canOpenAdminSection([role], s)).map((s) => (s === "overview" ? "/admin" : `/admin/${s}`)));
   });
   it("sends FTSI staff back to their school list", () => {

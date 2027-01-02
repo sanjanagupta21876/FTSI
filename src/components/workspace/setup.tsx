@@ -19,6 +19,7 @@ import { STUDENT_CLUBS, isSetupReady, officeSteps, setupSteps, type SetupStepKey
 import type { SchoolRecord } from "@/lib/workspace/types";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "./context";
+import { JoiningList, StartHere } from "./induction";
 import { InvitationTable, InvitePerson, InviteTeachers } from "./people";
 import { teamActions } from "./school-team";
 
@@ -164,6 +165,7 @@ export function SchoolSetup({ schoolId }: { schoolId: string }) {
       {school.status === "onboarding" && isSetupReady(school) && (
         <p role="status" className="rounded-md border border-success/25 bg-success-soft px-4 py-3 text-sm text-ink">Every compulsory step is complete. FTSI will now activate your school. You can still finish the other steps.</p>
       )}
+      <StartHere schoolId={schoolId} />
       <ol className="space-y-3">
         {steps.map((s, i) => {
           const isOpen = open === s.key;
@@ -183,6 +185,7 @@ export function SchoolSetup({ schoolId }: { schoolId: string }) {
           );
         })}
       </ol>
+      <JoiningList school={school} />
       <Section title="FTSI's part" description="You do not need to do anything here.">
         <ul className="divide-y divide-border">
           {office.map((s) => (

@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/permissions";
 import { formatDisplayDate } from "@/lib/dates";
 import { behindPillars } from "@/features/scorecards/scorecard";
 import { acceptedActivities, activityReportDue, approvedPlan, reportDaysLate } from "./records";
+import { currentMous, mouPhase, type MouPhase } from "./mou";
 import { taskLists } from "./tasks";
 import type {
   ActivityRecord,
@@ -295,6 +296,10 @@ export function schoolTasks(state: WorkspaceState, session: ActingAs, schoolId: 
   const { role, userId } = session;
   const audit = schoolAudit(state, schoolId);
 
+  // Work from joining. It stays until it is done, also after the school is active.
+  const mou = role === "principal" && state.mous.find((m) => m.schoolId === schoolId && (m.status === "review" || (m.status === "agreed" && !m.files.length)));
+  if (mou) tasks.push({ id: mou.id, title: mou.status === "review" ? "Read the MOU and answer" : "Sign the MOU and upload it", action: "Open", detail: "From FTSI", href: `${base}/mou` });
+
   if (role === "principal") {
     for (const p of state.annualPlans.filter((x) => x.schoolId === schoolId && x.status === "submitted"))
       tasks.push({ id: p.id, title: `Decide year plan version ${p.version}`, action: "Review", detail: "Submitted for approval", href: `${base}/approvals` });
@@ -496,6 +501,15 @@ export function officeTasks(state: WorkspaceState, role: ActingAs["role"]): Task
     for (const s of state.schools) {
       const mentor = activeMentorId(state, s.id) ?? state.mentorAssignments.find((a) => a.schoolId === s.id && a.status === "proposed")?.mentorId;
       if (!mentor && s.status !== "closed") tasks.push({ id: `mentor-${s.id}`, title: `Propose a mentor for ${s.name}`, detail: "No mentor yet", href: "/admin/mentors", action: "Propose" });
+      const { open: mou, signed } = currentMous(state, s.id);
+      const phase = mouPhase(mou ?? signed, state.today);
+      const work: Partial<Record<MouPhase, [string, string]>> = {
+        no_mou: ["Prepare the MOU for", "No MOU yet"], draft: ["Send the MOU to", "Draft"], changes: ["Change the MOU for", "The Principal asked for a change"],
+        ending: ["Renew the MOU with", `Ends ${formatDisplayDate(signed?.endsOn)}`], ended: ["Renew the MOU with", `Ended ${formatDisplayDate(signed?.endsOn)}`],
+        ...(mou?.files.length ? { agreed: ["Sign the MOU with", "The school has uploaded its signed copy"] } : {}),
+      };
+      const mouWork = (s.status === "onboarding" || s.status === "active") && work[phase];
+      if (mouWork) tasks.push({ id: `mou-${s.id}`, title: `${mouWork[0]} ${s.name}`, detail: mouWork[1], href: `/admin/mous/${s.id}`, action: "Open" });
       const open = s.onboardingItems.filter((i) => i.isMandatory && i.status !== "completed").length;
       if (s.status === "onboarding") tasks.push({ id: `setup-${s.id}`, title: `Finish setup for ${s.name}`, detail: open ? `${count(open, "required item")} open` : "Ready to activate", href: `/admin/schools/${s.id}`, action: "Continue" });
     }
@@ -503,6 +517,10 @@ export function officeTasks(state: WorkspaceState, role: ActingAs["role"]): Task
   if (role === "admin" || role === "ops") {
     for (const r of state.registrations.filter((x) => x.status === "new"))
       tasks.push({ id: r.id, title: `Contact ${r.schoolName}`, detail: `Registered from ${r.city}`, href: `/admin/registrations/${r.id}`, action: "Open" });
+    for (const r of state.registrations.filter((x) => x.status === "contacted" && x.history.at(-1)?.kind === "answer"))
+      tasks.push({ id: r.id, title: `Read the answer from ${r.schoolName}`, detail: "The school answered your question", href: `/admin/registrations/${r.id}`, action: "Open" });
+    for (const o of state.orientations.filter((x) => x.status === "scheduled" && new Date(x.startsAt).getTime() < new Date(`${state.today}T00:00:00+05:30`).getTime()))
+      tasks.push({ id: o.id, title: `Record who came: ${o.title}`, detail: `Held ${formatDisplayDate(o.startsAt)}`, href: "/admin/orientation", action: "Record" });
     const pending = state.invitations.filter((i) => ["prepared", "pending", "expired"].includes(i.status));
     if (pending.length) tasks.push({ id: "invitations", title: `Follow up ${count(pending.length, "invitation")}`, detail: pending.map((i) => i.fullName).join(", "), href: "/admin/users", action: "Open" });
   }

@@ -208,7 +208,7 @@ export const SCHOOLS: SchoolRecord[] = [
     status: "onboarding",
     registeredOn: "2026-12-07",
     teacherCount: 28,
-    onboardingItems: onboarding("sch-deccan", "2026-12-14", ["coordinator_assigned", "mentor_assigned", "policy_acknowledged"]),
+    onboardingItems: onboarding("sch-deccan", "2026-12-14", ["agreement_signed", "coordinator_assigned", "mentor_assigned", "policy_acknowledged"]),
     classSections: sections("sch-deccan", { "6A": [16, 18], "7A": [17, 19], "8A": [18, 17] }),
   }),
 ];

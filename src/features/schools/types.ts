@@ -6,7 +6,7 @@ import type { SchoolProfile } from "@/features/registrations/types";
 import type { Reply } from "@/lib/outcome";
 
 /** Setup items a person ticks. The system completes the others when their record exists. */
-export const MANUAL_ONBOARDING: ReadonlySet<string> = new Set(["agreement_signed", "launch_date_set", "policy_acknowledged"]);
+export const MANUAL_ONBOARDING: ReadonlySet<string> = new Set(["launch_date_set", "policy_acknowledged"]);
 
 export type SchoolRow = {
   id: string;

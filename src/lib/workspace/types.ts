@@ -519,6 +519,59 @@ export type RegistrationRecord = Registration;
  * Everything the school screens read. Demo Mode fills it from sample data in the browser. Live mode
  * fills it from the database, limited to what the signed-in person may see.
  */
+/** The text every new MOU starts from. One may be approved and one may be a draft. */
+export type MouTemplateRecord = { id: string; version: number; status: "draft" | "approved" | "retired"; body: string; approvedByName?: string; approvedAt?: string };
+
+/** school_copy: signed by the school. final: signed by both sides. */
+export type MouFileRecord = { id: string; kind: "school_copy" | "final"; path: string; name: string; byName: string; at: string };
+
+export type MouRecord = {
+  id: string;
+  schoolId: string;
+  number: string;
+  version: number;
+  status: "draft" | "review" | "changes" | "agreed" | "signed" | "cancelled";
+  startsOn: string;
+  endsOn: string;
+  pillars: number[];
+  commercialTerms: string;
+  ftsiName: string;
+  ftsiTitle: string;
+  schoolName: string;
+  schoolTitle: string;
+  /** The full text with this school's details. It never changes after it is sent. */
+  body: string;
+  changeRequest?: string;
+  agreedByName?: string;
+  agreedAt?: string;
+  signedOn?: string;
+  history: Array<{ at: string; by: string; text: string }>;
+  files: MouFileRecord[];
+};
+
+export type InductionPart = "welcome" | "pillars" | "year" | "school_roles" | "ftsi_roles" | "policies" | "results";
+export type InductionReadRecord = { schoolId: string; userId: string; part: InductionPart };
+
+/** A live online session. Without a school it is for every school. */
+export type OrientationRecord = {
+  id: string;
+  schoolId: string | null;
+  title: string;
+  about: string;
+  agenda: string;
+  host: string;
+  startsAt: string;
+  minutes: number;
+  meetingUrl: string;
+  audience: SchoolRole[];
+  status: "scheduled" | "held" | "cancelled";
+  cancelReason?: string;
+  recordingUrl?: string;
+  materials: Array<{ label: string; url: string }>;
+};
+/** One person who said they will come, or who came. */
+export type OrientationSeatRecord = { id: string; sessionId: string; schoolId: string; userId: string; attended: boolean | null; rating?: number; feedback?: string };
+
 export type WorkspaceState = {
   /** Today's date in India. Demo Mode uses its fixed date. */
   today: string;
@@ -530,6 +583,11 @@ export type WorkspaceState = {
   mentorAssignments: MentorAssignmentRecord[];
   invitations: InvitationRecord[];
   registrations: RegistrationRecord[];
+  mouTemplates: MouTemplateRecord[];
+  mous: MouRecord[];
+  inductionReads: InductionReadRecord[];
+  orientations: OrientationRecord[];
+  orientationSeats: OrientationSeatRecord[];
   auditQuestions: AuditQuestionRecord[];
   pillarLevelDescriptions: Array<{
     pillarNumber: number;

@@ -7,6 +7,9 @@ const ADMIN_ITEMS: Array<NavItem & { section: Parameters<typeof canOpenAdminSect
   { section: "overview", label: "Home", href: "/admin", icon: "dashboard", exact: true },
   { section: "schools", group: "Programme", label: "Schools", href: "/admin/schools", icon: "schools" },
   { section: "registrations", group: "Programme", label: "Registrations", href: "/admin/registrations", icon: "registrations" },
+  { section: "mous", group: "Programme", label: "MOUs", href: "/admin/mous", icon: "mou" },
+  { section: "onboarding", group: "Programme", label: "Onboarding progress", shortLabel: "Onboarding", href: "/admin/onboarding", icon: "onboarding" },
+  { section: "orientation", group: "Programme", label: "Orientation sessions", shortLabel: "Orientation", href: "/admin/orientation", icon: "induction" },
   { section: "mentors", group: "Programme", label: "Mentor assignments", shortLabel: "Mentors", href: "/admin/mentors", icon: "mentors" },
   { section: "scorecards", group: "Programme", label: "Scorecard release", shortLabel: "Scorecards", href: "/admin/scorecards", icon: "scorecards" },
   { section: "users", group: "Platform", label: "People and invitations", shortLabel: "People", href: "/admin/users", icon: "users" },
@@ -38,6 +41,8 @@ const SCHOOL_ITEMS: Array<Pick<NavItem, "group" | "label" | "shortLabel" | "icon
   { page: "year-end", group: "Prove", label: "Year end", icon: "year-end" },
   { page: "actions", group: "School", label: "Mentor and actions", icon: "actions" },
   { page: "team", group: "School", label: "Team and classes", icon: "team" },
+  { page: "induction", group: "School", label: "Induction", icon: "induction" },
+  { page: "mou", group: "School", label: "MOU", icon: "mou" },
 ];
 
 export function getSchoolNavItems(schoolId: string, role: AppRole, counts: { approvals?: number } = {}): NavItem[] {

@@ -38,10 +38,12 @@ import {
   sessionUser,
   workingPlan,
 } from "@/lib/workspace/selectors";
+import { INDUCTION, fromIndia, sessionPeople } from "@/lib/workspace/induction";
+import { MOU_REQUIRED, currentMous, isOpenMou, renderMou, schoolMous, undecidedParts } from "@/lib/workspace/mou";
 import { YEAR_STEPS, yearStep } from "@/lib/workspace/plan-steps";
 import { isOfficeTask, mayClose, type TaskEvent } from "@/lib/workspace/tasks";
 import { addEventTasks, refreshTasks } from "./tasks";
-import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, ImprovementRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
+import type { ActivityRecord, AnnualPlanRecord, AuditKind, AuditRecord, BlockedDateRecord, EvidenceItemRecord, ImprovementRecord, InductionPart, MouFileRecord, MouRecord, OrientationRecord, RegistrationRecord, SchoolRecord, ActingAs, WorkspaceState } from "@/lib/workspace/types";
 
 /** A business rule refused the command. The message is written for the person using the screen. */
 export class RuleError extends Error {}
@@ -338,6 +340,29 @@ export function submitRegistration(state: WorkspaceState, input: RegistrationSub
  * Every write in Demo Mode goes through one of these commands. Each checks the role, the school
  * scope and the record's status before it changes anything, and returns what actually happened.
  */
+/** Work that goes on both while a school is set up and while it is active. */
+function joiningSchool(ctx: Context, capability: Capability, schoolId: string): SchoolRecord {
+  const school = ctx.school(capability, schoolId, { anyStatus: true });
+  if (school.status !== "onboarding" && school.status !== "active") fail("This school is paused. Reactivate it before making changes.");
+  return school;
+}
+
+export type MouInput = { schoolId: string; startsOn: string; endsOn: string; pillars: number[]; commercialTerms: string; ftsiName: string; ftsiTitle: string; schoolName: string; schoolTitle: string };
+export type OrientationInput = { id?: string; schoolId: string; title: string; about: string; agenda: string; host: string; on: string; at: string; minutes: number; meetingUrl: string; audience: string[] };
+
+const wording = (ctx: Context, status: "draft" | "approved") => ctx.state.mouTemplates.find((t) => t.status === status);
+const mouEvent = (ctx: Context, mou: MouRecord, words: string) => void mou.history.push({ at: ctx.now, by: ctx.actor, text: words });
+function link(value: string, label: string, optional = false): string {
+  const url = value.trim();
+  if (!url && optional) return "";
+  return url.length <= 500 && isSafeEvidenceUrl(url) ? url : fail(`${label} must be a full https:// link.`);
+}
+/** Only a session of the person's own school, or one for every school, that is meant for their role. */
+function ownOrientation(ctx: Context, id: string, schoolId: string): OrientationRecord {
+  const o = find(ctx.state.orientations, id, "Session");
+  return (!o.schoolId || o.schoolId === schoolId) && o.audience.includes(ctx.role as SchoolRole) ? o : fail("Session not found.");
+}
+
 const findRegistration = (state: WorkspaceState, { reference, email }: RegistrationLookup) =>
   state.registrations.find((r) => r.reference === reference && [r.principalEmail, r.coordinatorEmail].includes(email));
 
@@ -477,6 +502,220 @@ export const commands = {
     item.completedAt = done ? DEMO_TODAY : undefined;
     ctx.log(school.id, "onboarding.updated", "onboarding_items", `“${item.label}” marked ${item.status}.`);
     return done ? "Setup item completed." : "Setup item reopened.";
+  },
+
+  /* ------------------------------------------------------------ MOU */
+
+  saveMouWording(ctx: Context, input: { body: string }) {
+    ctx.allow("mou.wording");
+    const body = input.body.replaceAll("\r", "").trim();
+    if (body.length < 200 || body.length > 20_000) fail("The wording needs between 200 and 20,000 characters.");
+    for (const key of MOU_REQUIRED) if (!body.includes(`{{${key}}}`)) fail(`Keep {{${key}}} in the wording. The system fills it in for each school.`);
+    const draft = wording(ctx, "draft");
+    if (draft) draft.body = body;
+    else ctx.state.mouTemplates.unshift({ id: ctx.id("mt"), version: Math.max(0, ...ctx.state.mouTemplates.map((t) => t.version)) + 1, status: "draft", body });
+    ctx.log(null, "mou_wording.saved", "mou_templates", "MOU wording saved as a draft.");
+    return "Draft wording saved.";
+  },
+
+  approveMouWording(ctx: Context, input: { isApprovedByMerapath: boolean }) {
+    ctx.allow("mou.wording");
+    const draft = wording(ctx, "draft") ?? fail("There is no draft wording to approve.");
+    if (!input.isApprovedByMerapath) fail("Confirm that Merapath has approved this wording.");
+    if (undecidedParts(draft.body).length) fail("Some parts are still in square brackets. Decide them and save the wording first.");
+    const old = wording(ctx, "approved");
+    if (old) old.status = "retired";
+    Object.assign(draft, { status: "approved", approvedByName: ctx.actor, approvedAt: ctx.now });
+    ctx.log(null, "mou_wording.approved", "mou_templates", `MOU wording version ${draft.version} approved.`);
+    return `Wording version ${draft.version} approved. New MOUs use it.`;
+  },
+
+  saveMou(ctx: Context, input: MouInput) {
+    const school = joiningSchool(ctx, "mou.manage", input.schoolId);
+    const startsOn = date(input.startsOn, "Start date");
+    const endsOn = date(input.endsOn, "End date");
+    if (endsOn <= startsOn || endsOn > addPlainDays(startsOn, 1830)) fail("The MOU must end after it starts, and within five years.");
+    const pillars = [...new Set(input.pillars)].filter((n) => PILLARS.some((p) => p.number === n)).sort();
+    if (!pillars.length) fail("Choose at least one pillar.");
+    const template = wording(ctx, "approved") ?? wording(ctx, "draft") ?? fail("Write the MOU wording first.");
+    const { open, signed } = currentMous(ctx.state, school.id);
+    if (signed && startsOn <= signed.endsOn) fail(`The signed MOU runs until ${formatDisplayDate(signed.endsOn)}. Start the renewal after that day.`);
+    if (open && open.status !== "draft" && open.status !== "changes") fail("This MOU is with the school. Cancel it before preparing another one.");
+    const fields = {
+      startsOn, endsOn, pillars, status: "draft" as const,
+      commercialTerms: text(input.commercialTerms, "Commercial terms", 5, 2000),
+      ftsiName: text(input.ftsiName, "Name of the person signing for Merapath", 3, 80), ftsiTitle: text(input.ftsiTitle, "Their position", 2, 80),
+      schoolName: text(input.schoolName, "Name of the person signing for the school", 3, 80), schoolTitle: text(input.schoolTitle, "Their position", 2, 80),
+    };
+    let mou = open;
+    if (!mou) {
+      const id = ctx.id("mou");
+      mou = { id, schoolId: school.id, number: `MOU-DEMO${String(ctx.state.sequence).padStart(4, "0")}`, version: (schoolMous(ctx.state, school.id)[0]?.version ?? 0) + 1, body: "", history: [], files: [], ...fields };
+      ctx.state.mous.unshift(mou);
+      mouEvent(ctx, mou, "Prepared");
+    }
+    Object.assign(mou, fields);
+    mou.body = renderMou(template.body, mou, school);
+    ctx.log(school.id, open ? "mou.updated" : "mou.prepared", "mous", `MOU version ${mou.version} ${open ? "updated" : "prepared"}.`);
+    return "MOU saved. Read it, then send it to the Principal.";
+  },
+
+  sendMou(ctx: Context, input: { id: string }) {
+    ctx.allow("mou.manage");
+    const mou = find(ctx.state.mous, input.id, "MOU");
+    const school = joiningSchool(ctx, "mou.manage", mou.schoolId);
+    if (mou.status !== "draft") fail("Only a draft can be sent.");
+    const template = wording(ctx, "approved") ?? fail("The MOU wording is not approved yet. An administrator approves it under Wording.");
+    if (!schoolMember(ctx.state, school.id, "principal")) fail("The Principal has not joined yet. Send the Principal's invitation first.");
+    mou.status = "review";
+    mou.body = renderMou(template.body, mou, school);
+    delete mou.changeRequest;
+    mouEvent(ctx, mou, "Sent to the Principal");
+    ctx.log(school.id, "mou.sent", "mous", `MOU version ${mou.version} sent to the Principal.`);
+    ctx.notifyRole(school.id, "principal", "The MOU is ready for you to read", "mou_sent", `/school/${school.id}/mou`, "high");
+    return "MOU sent to the Principal.";
+  },
+
+  decideMou(ctx: Context, input: { id: string; agree: boolean; note?: string }) {
+    const mou = find(ctx.state.mous, input.id, "MOU");
+    const school = joiningSchool(ctx, "mou.decide", mou.schoolId);
+    if (mou.status !== "review") fail("This MOU is not waiting for your answer.");
+    if (input.agree) {
+      Object.assign(mou, { status: "agreed", agreedByName: ctx.actor, agreedAt: ctx.now });
+      mouEvent(ctx, mou, "The Principal agreed to the text");
+    } else {
+      mou.changeRequest = text(input.note ?? "", "What to change", 5, 600);
+      mou.status = "changes";
+      mouEvent(ctx, mou, `The Principal asked for a change: ${mou.changeRequest}`);
+    }
+    ctx.log(school.id, input.agree ? "mou.agreed" : "mou.change_requested", "mous", input.agree ? "The Principal agreed to the MOU." : "The Principal asked for a change to the MOU.");
+    ctx.notifyInternal("ops", `${school.name} ${input.agree ? "agreed to the MOU" : "asked for a change to the MOU"}`, "mou_answered", `/admin/mous/${school.id}`);
+    return input.agree ? "Thank you. Now print, sign and upload the MOU." : "Your request is sent to FTSI.";
+  },
+
+  /** Demo Mode keeps the file's name only. In live mode the browser has already stored the PDF at `path`. */
+  fileMou(ctx: Context, input: { id: string; kind: MouFileRecord["kind"]; path: string; name: string; signedOn?: string }) {
+    const mou = find(ctx.state.mous, input.id, "MOU");
+    const school = joiningSchool(ctx, ctx.role === "principal" && input.kind === "school_copy" ? "mou.decide" : "mou.manage", mou.schoolId);
+    if (mou.status !== "agreed") fail("A signed copy can be added after the Principal agrees to the text.");
+    const signedOn = input.kind === "final" ? date(input.signedOn ?? "", "Signing date") : undefined;
+    if (signedOn && (signedOn > DEMO_TODAY || signedOn < addPlainDays(mou.agreedAt!.slice(0, 10), -1))) fail("The signing date must be between the day the Principal agreed and today.");
+    mou.files.push({ id: ctx.id("mf"), kind: input.kind, path: input.path, name: text(input.name, "File name", 1, 200), byName: ctx.actor, at: ctx.now });
+    if (!signedOn) {
+      mouEvent(ctx, mou, "The school uploaded its signed copy");
+      ctx.log(school.id, "mou.school_copy_added", "mous", "The school added its signed MOU copy.");
+      ctx.notifyInternal("ops", `${school.name} uploaded its signed MOU`, "mou_school_signed", `/admin/mous/${school.id}`);
+      return "Your signed copy is uploaded. FTSI signs next.";
+    }
+    mouEvent(ctx, mou, `Signed by both sides on ${formatDisplayDate(signedOn)}`);
+    Object.assign(mou, { status: "signed", signedOn });
+    completeItem(ctx, school, "agreement_signed");
+    ctx.log(school.id, "mou.signed", "mous", `MOU version ${mou.version} signed by both sides.`);
+    ctx.notifyRole(school.id, "principal", "The signed MOU is ready to download", "mou_signed", `/school/${school.id}/mou`);
+    ctx.notifyRole(school.id, "coordinator", "The MOU is signed", "mou_signed", `/school/${school.id}`);
+    return "The MOU is signed and stored.";
+  },
+
+  cancelMou(ctx: Context, input: { id: string; reason: string }) {
+    ctx.allow("mou.manage");
+    const mou = find(ctx.state.mous, input.id, "MOU");
+    if (!isOpenMou(mou)) fail("This MOU is closed and cannot be changed.");
+    const reason = text(input.reason, "Reason", 5, 300);
+    if (mou.status !== "draft") ctx.notifyRole(mou.schoolId, "principal", "FTSI cancelled the MOU. A new one will follow.", "mou_cancelled", `/school/${mou.schoolId}/mou`);
+    mou.status = "cancelled";
+    mouEvent(ctx, mou, `Cancelled: ${reason}`);
+    ctx.log(mou.schoolId, "mou.cancelled", "mous", `MOU version ${mou.version} cancelled.`);
+    return "MOU cancelled.";
+  },
+
+  /* ------------------------------------------ induction and orientation */
+
+  finishInductionPart(ctx: Context, input: { schoolId: string; part: InductionPart }) {
+    const school = joiningSchool(ctx, "induction.take", input.schoolId);
+    if (!INDUCTION.some((p) => p.key === input.part)) fail("Induction part not found.");
+    const mine = () => ctx.state.inductionReads.filter((r) => r.schoolId === school.id && r.userId === ctx.userId);
+    if (!mine().some((r) => r.part === input.part)) ctx.state.inductionReads.push({ schoolId: school.id, userId: ctx.userId, part: input.part });
+    const left = INDUCTION.length - mine().length;
+    if (left) return `Done. ${left} ${left === 1 ? "part" : "parts"} left.`;
+    ctx.log(school.id, "induction.finished", "induction_reads", `${ctx.actor} finished the induction.`);
+    return "You have finished the induction.";
+  },
+
+  saveOrientation(ctx: Context, input: OrientationInput) {
+    ctx.allow("orientation.manage");
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.at)) fail("Choose a start time.");
+    const before = input.id ? find(ctx.state.orientations, input.id, "Session") : undefined;
+    if (before && before.status !== "scheduled") fail("Only a planned session can be changed.");
+    // People have already said that they will come, so it stays with the same school.
+    const schoolId = before ? before.schoolId : input.schoolId || null;
+    if (schoolId && !before) joiningSchool(ctx, "orientation.manage", schoolId);
+    const audience = (["principal", "coordinator", "pillar_lead", "teacher"] as const).filter((r) => input.audience.includes(r));
+    if (!audience.length) fail("Choose who the session is for.");
+    const startsAt = fromIndia(date(input.on, "Date"), input.at);
+    if (startsAt <= ctx.now || input.on > addPlainDays(DEMO_TODAY, 365)) fail("Choose a time from now to one year ahead.");
+    const minutes = count(input.minutes, "Length in minutes", 480);
+    if (minutes < 15) fail("A session needs at least 15 minutes.");
+    const fields = {
+      schoolId, audience, startsAt, minutes, title: text(input.title, "Title", 3, 120), about: text(input.about, "What it covers", 5, 600),
+      agenda: input.agenda.trim() ? text(input.agenda, "Agenda", 1, 1000) : "", host: text(input.host, "Who leads it", 3, 80), meetingUrl: link(input.meetingUrl, "Meeting link"),
+    };
+    const isNewTime = before?.startsAt !== startsAt;
+    const session: OrientationRecord = before ? Object.assign(before, fields) : { id: ctx.id("or"), status: "scheduled", materials: [], ...fields };
+    if (!before) ctx.state.orientations.push(session);
+    ctx.log(schoolId, before ? "orientation.updated" : "orientation.planned", "orientation_sessions", `Live session “${session.title}” ${before ? "changed" : "planned"}.`);
+    if (isNewTime) for (const { school, user } of sessionPeople(ctx.state, session)) ctx.notify(user.id, `${before ? "New time for the orientation session:" : "Orientation session on"} ${formatDisplayDate(input.on)}, ${input.at}`, "orientation_planned", `/school/${school.id}/induction`);
+    return before ? "Session saved." : "Session planned. The people it is for have been told.";
+  },
+
+  cancelOrientation(ctx: Context, input: { id: string; reason: string }) {
+    ctx.allow("orientation.manage");
+    const session = find(ctx.state.orientations, input.id, "Session");
+    if (session.status !== "scheduled") fail("Only a planned session can be cancelled.");
+    Object.assign(session, { status: "cancelled", cancelReason: text(input.reason, "Reason", 5, 300) });
+    ctx.log(session.schoolId, "orientation.cancelled", "orientation_sessions", `Live session “${session.title}” cancelled.`);
+    for (const s of ctx.state.orientationSeats.filter((x) => x.sessionId === session.id)) ctx.notify(s.userId, `Cancelled: ${session.title}`, "orientation_cancelled", `/school/${s.schoolId}/induction`, "high");
+    return "Session cancelled. The people who were coming have been told.";
+  },
+
+  recordOrientation(ctx: Context, input: { id: string; attended: Array<{ userId: string; schoolId: string }>; recordingUrl: string; materials: Array<{ label: string; url: string }> }) {
+    ctx.allow("orientation.manage");
+    const session = find(ctx.state.orientations, input.id, "Session");
+    if (session.status === "cancelled") fail("This session was cancelled.");
+    if (session.startsAt > ctx.now) fail("Record the session after it has started.");
+    if (input.materials.length > 5) fail("Add at most five materials.");
+    const materials = input.materials.map((m) => ({ label: text(m.label, "Name of the material", 2, 80), url: link(m.url, "Link to the material") }));
+    const recordingUrl = link(input.recordingUrl, "Recording", true) || undefined;
+    const came = (userId: string, schoolId: string) => input.attended.some((a) => a.userId === userId && a.schoolId === schoolId);
+    const seats = () => ctx.state.orientationSeats.filter((s) => s.sessionId === session.id);
+    for (const { school, user } of sessionPeople(ctx.state, session))
+      if (came(user.id, school.id) && !seats().some((s) => s.userId === user.id && s.schoolId === school.id)) ctx.state.orientationSeats.push({ id: ctx.id("os"), sessionId: session.id, schoolId: school.id, userId: user.id, attended: true });
+    for (const s of seats()) {
+      s.attended = came(s.userId, s.schoolId);
+      if (!s.attended) { delete s.rating; delete s.feedback; }
+      else if (session.status === "scheduled") ctx.notify(s.userId, "How was the orientation session? Give your feedback", "orientation_feedback", `/school/${s.schoolId}/induction`);
+    }
+    Object.assign(session, { status: "held", recordingUrl, materials });
+    const total = seats().filter((s) => s.attended).length;
+    ctx.log(session.schoolId, "orientation.recorded", "orientation_sessions", `Attendance recorded for “${session.title}”.`);
+    return `Saved. ${total} ${total === 1 ? "person" : "people"} attended.`;
+  },
+
+  joinOrientation(ctx: Context, input: { schoolId: string; id: string; join: boolean }) {
+    const school = joiningSchool(ctx, "induction.take", input.schoolId);
+    const session = ownOrientation(ctx, input.id, school.id);
+    if (session.status !== "scheduled") fail("This session is over or cancelled.");
+    const others = ctx.state.orientationSeats.filter((s) => !(s.sessionId === session.id && s.schoolId === school.id && s.userId === ctx.userId));
+    ctx.state.orientationSeats = input.join ? [...others, { id: ctx.id("os"), sessionId: session.id, schoolId: school.id, userId: ctx.userId, attended: null }] : others;
+    return input.join ? "You are on the list. The meeting link is shown here." : "You are no longer on the list.";
+  },
+
+  rateOrientation(ctx: Context, input: { schoolId: string; id: string; rating: number; feedback: string }) {
+    const school = joiningSchool(ctx, "induction.take", input.schoolId);
+    if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) fail("Choose a rating from 1 to 5.");
+    const seat = ctx.state.orientationSeats.find((s) => s.sessionId === input.id && s.schoolId === school.id && s.userId === ctx.userId && s.attended) ?? fail("Feedback opens for people who attended.");
+    seat.rating = input.rating;
+    seat.feedback = optionalText(input.feedback, "Feedback") || undefined;
+    return "Thank you for your feedback.";
   },
 
   activateSchool(ctx: Context, input: { schoolId: string }) {

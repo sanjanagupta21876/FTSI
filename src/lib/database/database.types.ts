@@ -114,6 +114,49 @@ export interface Database {
           profile: Record<string, Json>;
         }
       >;
+      mou_templates: TableDef<AuditCols & { version: number; status: "draft" | "approved" | "retired"; body: string; approved_by: string | null; approved_at: string | null }>;
+      mous: TableDef<
+        SchoolScopedCols & {
+          template_id: string;
+          number: string;
+          version: number;
+          status: "draft" | "review" | "changes" | "agreed" | "signed" | "cancelled";
+          starts_on: string;
+          ends_on: string;
+          pillars: number[];
+          commercial_terms: string;
+          ftsi_name: string;
+          ftsi_title: string;
+          school_name: string;
+          school_title: string;
+          body: string;
+          change_request: string | null;
+          agreed_by: string | null;
+          agreed_at: string | null;
+          signed_on: string | null;
+          history: Array<{ at: string; by: string | null; text: string }>;
+        }
+      >;
+      mou_files: TableDef<SchoolScopedCols & { mou_id: string; kind: "school_copy" | "final"; path: string; name: string; size_bytes: number }>;
+      induction_reads: TableDef<SchoolScopedCols & { user_id: string; part: "welcome" | "pillars" | "year" | "school_roles" | "ftsi_roles" | "policies" | "results" }>;
+      orientation_sessions: TableDef<
+        AuditCols & {
+          school_id: string | null;
+          title: string;
+          about: string;
+          agenda: string;
+          host: string;
+          starts_at: string;
+          minutes: number;
+          meeting_url: string;
+          audience: Array<"principal" | "coordinator" | "pillar_lead" | "teacher">;
+          status: "scheduled" | "held" | "cancelled";
+          cancel_reason: string | null;
+          recording_url: string | null;
+          materials: Array<{ label: string; url: string }>;
+        }
+      >;
+      orientation_seats: TableDef<SchoolScopedCols & { session_id: string; user_id: string; attended: boolean | null; rating: number | null; feedback: string | null }>;
       academic_sessions: TableDef<
         SchoolScopedCols & {
           label: string;

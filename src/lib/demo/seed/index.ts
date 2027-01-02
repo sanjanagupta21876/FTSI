@@ -9,6 +9,7 @@ import { PROPOSED_WEIGHTS } from "@/features/scorecards/pillar-progress";
 import { liveSnapshot } from "@/lib/workspace/selectors";
 import { ACTIVITIES, BLOCKED_DATES, IMPROVEMENTS } from "./activities";
 import { AUDIT_QUESTIONS, EVIDENCE_REQUIREMENTS, PILLAR_LEVELS, SETTINGS, makePlanTargets } from "@/lib/workspace/reference";
+import { INDUCTION_READS, MOUS, MOU_TEMPLATES, ORIENTATIONS, ORIENTATION_SEATS } from "./onboarding";
 import { REGISTRATIONS } from "./registrations";
 import { SCHOOLS, USERS } from "./schools";
 
@@ -163,6 +164,11 @@ export function createInitialDemoState(): WorkspaceState {
       { id: "ma-5", schoolId: "sch-deccan", mentorId: "u-mentor-2", startsOn: "2026-12-28", endsOn: "2027-03-31", status: "proposed", handoverNote: "Proposed for the Hyderabad region." },
     ],
     registrations: structuredClone(REGISTRATIONS),
+    mouTemplates: structuredClone(MOU_TEMPLATES),
+    mous: structuredClone(MOUS),
+    inductionReads: structuredClone(INDUCTION_READS),
+    orientations: structuredClone(ORIENTATIONS),
+    orientationSeats: structuredClone(ORIENTATION_SEATS),
     invitations: [
       { id: "inv-1", email: "priya.menon@deccan.example", fullName: "Priya Menon", role: "coordinator", schoolId: "sch-deccan", expiresAt: "2027-01-03", status: "pending", createdAt: "2026-12-27" },
       { id: "inv-2", email: "gopal.das@northstar.example", fullName: "Gopal Das", role: "pillar_lead", schoolId: "sch-northstar", expiresAt: "2027-01-01", status: "pending", createdAt: "2026-12-25" },
@@ -271,7 +277,7 @@ export function createInitialDemoState(): WorkspaceState {
       { id: "nt-4", userId: "u-mentor-1", title: "Report submitted: AI-Assisted Maths Error Analysis Workshop", event: "report_submitted", path: "/mentor/reviews", priority: "normal", readAt: null, createdAt: "2026-12-22T11:20:00Z" },
       { id: "nt-5", userId: "u-h-coord", title: "Evidence returned: Student idea register", event: "evidence_returned", path: "/school/sch-horizon/evidence", priority: "high", readAt: null, createdAt: "2026-12-18T15:00:00Z" },
       { id: "nt-6", userId: "u-h-principal", title: "Activity waiting for your decision: Improvement Sprint", event: "activity_submitted", path: "/school/sch-horizon/approvals", priority: "normal", readAt: null, createdAt: "2026-12-23T08:30:00Z" },
-      { id: "nt-7", userId: "u-ops", title: "Deccan Valley Academy has two mandatory setup items open", event: "onboarding_pending", path: "/admin/schools/sch-deccan", priority: "high", readAt: null, createdAt: "2026-12-26T07:00:00Z" },
+      { id: "nt-7", userId: "u-ops", title: "Deccan Valley Academy has three mandatory setup items open", event: "onboarding_pending", path: "/admin/schools/sch-deccan", priority: "high", readAt: null, createdAt: "2026-12-26T07:00:00Z" },
       { id: "nt-8", userId: "u-admin", title: "Two staff invitations are still pending", event: "invitation_pending", path: "/admin/users", priority: "normal", readAt: null, createdAt: "2026-12-27T07:00:00Z" },
       { id: "nt-9", userId: "u-n-principal", title: "Q2 scorecard is waiting for your signature", event: "scorecard_ready", path: "/school/sch-northstar/scorecards/q2", priority: "high", readAt: null, createdAt: "2026-12-14T07:00:00Z" },
     ],

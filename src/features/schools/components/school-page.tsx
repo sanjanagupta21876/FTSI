@@ -79,7 +79,9 @@ export function SchoolPage({ school, may, mentors, today, actions }: { school: S
                         {inSetup && may.onboard && (
                           MANUAL_ONBOARDING.has(i.key)
                             ? <ActionButton size="sm" variant="secondary" onAction={() => actions.setSetupItem({ schoolId, itemId: i.id, done: !done })}>{done ? "Reopen" : "Mark complete"}</ActionButton>
-                            : <span className="text-xs text-ink-muted">Checked by the system</span>
+                            : i.key === "agreement_signed" && !done
+                              ? <Button asChild size="sm" variant="secondary"><Link href={`/admin/mous/${schoolId}`}>Open the MOU</Link></Button>
+                              : <span className="text-xs text-ink-muted">Checked by the system</span>
                         )}
                       </li>
                     );
